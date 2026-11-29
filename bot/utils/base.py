@@ -90,7 +90,7 @@ class Base:
                 case _:
                     return Threat.HARASS
                 
-        local_enemy_units: Units = self.enemy_units.filter(lambda unit: unit.can_attack and unit.distance_to(self.position) <= self.BASE_SIZE / 2)
+        local_enemy_units: Units = self.enemy_units.filter(lambda unit: unit.can_attack)
         if (local_enemy_units.amount == 0):
             return Threat.NO_THREAT
 

@@ -446,7 +446,7 @@ class StrategyHandler:
                 and buildings_missing_from_wall(self.bot) >= self.bot.minerals / 100
                 and self.bot.already_pending(UnitTypeId.SCV) >= 1
             ):
-                townhalls_producing: Units = self.bot.townhalls.filter(lambda th: th.orders[0] == AbilityId.COMMANDCENTERTRAIN_SCV)
+                townhalls_producing: Units = self.bot.townhalls.filter(lambda th: th.orders[0].ability.id == AbilityId.COMMANDCENTERTRAIN_SCV)
                 for th in townhalls_producing:
                     th.stop()
 

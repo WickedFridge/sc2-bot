@@ -31,7 +31,7 @@ from sc2.unit import Unit
 from sc2.units import Units
 from .utils.unit_tags import zerg_townhalls, creep
 
-VERSION: str = "16.0.1"
+VERSION: str = "16.0.2"
 
 class WickedBot(Superbot):
     NAME: str = "WickedBot"
