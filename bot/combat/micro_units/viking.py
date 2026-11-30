@@ -1,4 +1,4 @@
-from typing import override
+from typing import Optional, override
 
 from bot.combat.micro_units.micro_unit import MicroUnit
 from sc2.ids.unit_typeid import UnitTypeId
@@ -37,7 +37,8 @@ class MicroViking(MicroUnit):
                 # if (self.bot.scouting.known_enemy_army.flying_fighting_supply == 0):
                 #     viking(AbilityId.MORPH_VIKINGASSAULTMODE)
                 if (not self.safety_disengage(viking)):
-                    viking.move(local_units.center)
+                    # nothing to shoot: give vision to our sieged tanks if they need it
+                    self.move_to_vision_spot(viking, local_units)
 
         # if we can't shoot either disengage or keep attacking
         elif (not self.safety_disengage(viking)):
@@ -51,8 +52,15 @@ class MicroViking(MicroUnit):
             ):
                 best_attacking_spot: Point2 = self.bot.map.influence_maps.best_attacking_spot(viking, potential_targets.closest_to(viking), risk=1)
                 viking.move(best_attacking_spot)
+            elif (potential_targets.amount == 0):
+                # nothing to shoot: give vision to our sieged tanks if they need it
+                self.move_to_vision_spot(viking, local_units)
             else:
                 viking.move(local_units.center)
+
+    def move_to_vision_spot(self, viking: Unit, local_units: Units):
+        vision_spot: Optional[Point2] = self.tank_vision_spot(viking, local_units)
+        viking.move(vision_spot if vision_spot is not None else local_units.center)
 
     @override
     async def harass(self, unit: Unit, local_units: Units, workers: Units):

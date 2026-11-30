@@ -152,7 +152,9 @@ class MicroRaven(MicroUnit):
                 return
         
         if (not self.safety_disengage(raven)):
-            raven.move(local_units.center)
+            # nothing to cast: give vision to our sieged tanks if they need it
+            vision_spot: Optional[Point2] = self.tank_vision_spot(raven, local_units)
+            raven.move(vision_spot if vision_spot is not None else local_units.center)
 
     @override
     async def fight_defense(self, unit: Unit, local_units: Units):

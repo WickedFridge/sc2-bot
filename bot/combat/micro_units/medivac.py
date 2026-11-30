@@ -1,4 +1,4 @@
-from typing import List, Union, override
+from typing import List, Optional, Union, override
 
 from bot.combat.micro_units.micro_unit import MicroUnit
 from bot.macro.expansion import Expansion
@@ -98,7 +98,8 @@ class MicroMedivac(MicroUnit):
         await self.boost(medivac)
         return True
     
-    async def heal(self, medivac: Unit, local_units: Units):
+    async def heal(self, medivac: Unit, local_units: Units, tank_vision: bool = False):
+        """tank_vision: when nobody needs healing, an empty medivac gives vision to our sieged tanks"""
         HEAL_RANGE: int = 4
         ENERGY_COST: int = 5
         
@@ -115,7 +116,14 @@ class MicroMedivac(MicroUnit):
             return
         local_ground_units: Units = local_units.filter(lambda unit: unit.is_flying == False)
         
-        # if everyone is fine, just position yourself properly
+        # if everyone is fine, give vision to our sieged tanks if they need it (only when empty)
+        if (tank_vision and medivac.cargo_used == 0):
+            vision_spot: Optional[Point2] = self.tank_vision_spot(medivac, local_units)
+            if (vision_spot is not None):
+                medivac.move(vision_spot)
+                return
+
+        # otherwise just position yourself properly
         if (local_ground_units.amount >= 1):
             if (medivac.distance_to(local_ground_units.center) >= 10):
                 await self.boost(medivac)
@@ -197,7 +205,7 @@ class MicroMedivac(MicroUnit):
         
         if (await self.safety_disengage(medivac)):
             return
-        await self.heal(medivac, local_units)
+        await self.heal(medivac, local_units, tank_vision=True)
 
     @override
     async def fight_unload(self, medivac: Unit, local_units: Units, drop_target: Point2):

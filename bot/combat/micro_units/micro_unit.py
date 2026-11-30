@@ -318,6 +318,43 @@ class MicroUnit(CachedClass):
         flying_unit.move(safest_spot)
         return True
     
+    def tank_vision_spot(self, flying_unit: Unit, local_units: Units) -> Optional[Point2]:
+        """
+        Spot giving vision on the zone our local sieged tanks can shoot at, towards the enemy, as close as possible
+        to our army. None if there's no sieged tank, nothing worth covering, or no safe spot.
+        """
+        NEARBY_ENEMY_DISTANCE: float = 30
+        sieged_tanks: Units = local_units(UnitTypeId.SIEGETANKSIEGED)
+        if (sieged_tanks.amount == 0):
+            return None
+
+        # tanks only shoot ground units
+        hidden_ground_enemies: GhostUnits = self.bot.ghost_units.assumed_enemy_units.not_flying
+        tank_reach: float = self.bot.map.influence_maps.vision.TANK_RANGE + self.bot.map.influence_maps.vision.RANGE_MARGIN
+        hidden_in_range: GhostUnits = hidden_ground_enemies.in_distance_of_group(sieged_tanks, tank_reach)
+
+        enemy_direction: Optional[Point2] = None
+        if (hidden_in_range.amount >= 1):
+            # hidden enemies our tanks could shoot at: towards the closest one, the first to shoot / be shot
+            enemy_direction = min(hidden_in_range, key=lambda ghost: sieged_tanks.closest_distance_to(ghost.position)).position
+        else:
+            # otherwise towards the known ground enemies around (visible or not)
+            nearby_enemy_positions: List[Point2] = [
+                enemy.position for enemy in self.bot.enemy_units
+                if not enemy.is_flying and sieged_tanks.closest_distance_to(enemy) <= NEARBY_ENEMY_DISTANCE
+            ] + [
+                ghost.position for ghost in hidden_ground_enemies
+                if sieged_tanks.closest_distance_to(ghost.position) <= NEARBY_ENEMY_DISTANCE
+            ]
+            enemy_direction = center(nearby_enemy_positions) if len(nearby_enemy_positions) >= 1 else None
+        # no enemy around: nothing to give vision on
+        if (enemy_direction is None):
+            return None
+
+        local_ground_units: Units = local_units.filter(lambda unit: not unit.is_flying)
+        anchor: Point2 = local_ground_units.center if local_ground_units.amount >= 1 else sieged_tanks.center
+        return self.bot.map.influence_maps.vision.tank_vision_spot(flying_unit, sieged_tanks, enemy_direction, anchor)
+
     def cover_destination(self, unit: Unit, destination: Point2) -> Point2:
         """
         Keeps a ground unit's move inside the zone covered by our anchors (sieged tanks, PF, loaded bunkers),
