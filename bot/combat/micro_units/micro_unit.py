@@ -3,6 +3,7 @@ import math
 from typing import Callable, List, Optional, Set, TYPE_CHECKING
 
 from bot.combat.anchors import Anchor
+from bot.combat.formation import Formation
 from bot.macro.expansion import Expansion
 from bot.macro.expansion_manager import Expansions
 from bot.scouting.ghost_units.ghost_units import GhostUnit, GhostUnits
@@ -623,13 +624,33 @@ class MicroUnit(CachedClass):
       
     async def chase_buildings(self, unit: Unit, army: Army, target: Point2):
         enemy_units_in_range = self.get_enemy_units_in_range(unit)
+        formation: Optional[Formation] = army.formation
+        slot: Optional[Point2] = None if formation is None else formation.slots.get(unit.tag)
         if (unit.weapon_cooldown <= self.WEAPON_READY_THRESHOLD and enemy_units_in_range.amount >= 1):
             unit.attack(enemy_units_in_range.sorted(lambda unit: (unit.health + unit.shield)).first)
+        elif (slot is not None):
+            self.move_to_slot(unit, formation, slot)
         elif (army.leader is not None and unit.distance_to(army.leader) > 3):
             unit.move(army.leader)
         else:
             await self.a_move(unit, target)
-    
+
+    def move_to_slot(self, unit: Unit, formation: Formation, slot: Point2):
+        # while the formation advances, aim ahead of the slot so units don't stop at each step
+        SLOT_LEAD: float = 2
+        REORDER_TOLERANCE: float = 0.75
+        ARRIVED_DISTANCE: float = 0.5
+        destination: Point2 = slot if formation.leader_should_wait else slot + formation.axis * SLOT_LEAD
+        if (
+            unit.is_moving
+            and isinstance(unit.order_target, Point2)
+            and unit.order_target.distance_to(destination) < REORDER_TOLERANCE
+        ):
+            return
+        if (unit.distance_to(destination) < ARRIVED_DISTANCE):
+            return
+        unit.move(destination)
+
     async def disengage(self, unit: Unit, local_units: Units):
         await self.retreat(unit, local_units)
 

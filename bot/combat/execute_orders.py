@@ -382,7 +382,7 @@ class Execute(CachedClass):
             await self.retreat_army(army)
             return
         nearest_base_target: Point2 = self.micro.get_nearest_base_target(army.leader)
-        await self.micro.handlers[army.leader.type_id].a_move(army.leader, nearest_base_target)
+        await self.move_leader(army, nearest_base_target)
         for unit in army.followers:
             await self.micro.handlers[unit.type_id].attack_nearest_base(unit, army, nearest_base_target)
         
@@ -393,9 +393,16 @@ class Execute(CachedClass):
             return
         # creep tumors aren't buildings to chase (handled by the creep orders)
         attack_position: Point2 = self.bot.enemy_structures.exclude_type(creep).closest_to(army.leader).position
-        await self.micro.handlers[army.leader.type_id].a_move(army.leader, attack_position)
+        await self.move_leader(army, attack_position)
         for unit in army.followers:
             await self.micro.handlers[unit.type_id].chase_buildings(unit, army, attack_position)
+
+    async def move_leader(self, army: Army, target: Point2):
+        # the leader waits for the late followers to take their slot (hold position still shoots in range)
+        if (army.formation is not None and army.formation.leader_should_wait):
+            army.leader.hold_position()
+            return
+        await self.micro.handlers[army.leader.type_id].a_move(army.leader, target)
 
     def clean_creep(self, army: Army, target: Optional[Unit | Point2]):
         # target is chosen by SelectOrders.clean_creep_target

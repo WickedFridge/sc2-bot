@@ -1,6 +1,7 @@
 from __future__ import annotations
 import math
 from typing import List, Optional, Set, TYPE_CHECKING
+from bot.combat.formation import Formation
 from bot.combat.orders import Orders
 from sc2.bot_ai import BotAI
 from sc2.cache import CachedClass, custom_cache_once_per_frame
@@ -319,6 +320,14 @@ class Army(CachedClass):
         if (not self.leader):
             return self.units
         return self.units.filter(lambda unit: unit.tag != self.leader.tag)
+
+    @custom_cache_once_per_frame
+    def formation(self) -> Optional[Formation]:
+        # ground followers only: flying units keep following the leader freely
+        leader: Optional[Unit] = self.leader
+        if (leader is None):
+            return None
+        return Formation(self.bot, leader, self.ground_units.filter(lambda unit: unit.tag != leader.tag))
 
     @property
     def is_drop(self) -> bool:

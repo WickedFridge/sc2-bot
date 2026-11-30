@@ -806,6 +806,31 @@ class SelectOrders:
             self.draw_sphere_on_world(army.units.center, army.radius * 0.7, color)
             self.draw_text_on_world(army.units.center, army_descriptor, color)
     
+    async def debug_formations(self):
+        for army in self.armies:
+            if (army.orders not in [Orders.CHASE_BUILDINGS, Orders.ATTACK_NEAREST_BASE]):
+                continue
+            formation = army.formation
+            if (formation is None):
+                continue
+            leader_color: tuple = ORANGE if formation.leader_should_wait else GREEN
+            leader_position: Point2 = formation.leader.position
+            axis_end: Point2 = leader_position + formation.axis * 4
+            z_height: float = self.bot.get_terrain_z_height(leader_position) + 0.5
+            self.bot.client.debug_line_out(
+                Point3((leader_position.x, leader_position.y, z_height)),
+                Point3((axis_end.x, axis_end.y, z_height)),
+                color=leader_color,
+            )
+            self.draw_text_on_world(
+                leader_position,
+                f'{"WAIT" if formation.leader_should_wait else "GO"} late {formation.late_ratio:.2f}',
+                leader_color,
+                10,
+            )
+            for slot in formation.slots.values():
+                self.draw_box_on_world(slot, 0.2, LIGHTBLUE)
+
     async def debug_drop_target(self):
         drop_target: Point2 = self.execute.drop_target
         best_edge: Point2 = self.execute.best_edge
