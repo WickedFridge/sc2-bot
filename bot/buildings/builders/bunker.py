@@ -15,7 +15,16 @@ class Bunker(Building):
 
     @property
     def _defense_structures(self) -> Units:
-        return self.bot.structures([UnitTypeId.BUNKER, UnitTypeId.PLANETARYFORTRESS])
+        # bunker mining bunkers aren't defense
+        return self.bot.expansions.defense_bunkers + self.bot.structures(UnitTypeId.PLANETARYFORTRESS)
+
+    @property
+    def _defense_bunkers_pending(self) -> int:
+        """Defense bunkers in construction, or ordered but not placed yet"""
+        return (
+            self.bot.expansions.defense_bunkers.not_ready.amount
+            + len(self.bot.expansions.pending_defense_bunker_orders)
+        )
 
     @property
     def _has_minimum_army(self) -> bool:
@@ -25,16 +34,13 @@ class Bunker(Building):
 
     @property
     def _total_defense_count(self) -> float:
-        return self._defense_structures.ready.amount + max(
-            self.bot.already_pending(UnitTypeId.BUNKER),
-            self.bot.structures(UnitTypeId.BUNKER).not_ready.amount
-        )
+        return self._defense_structures.ready.amount + self._defense_bunkers_pending
 
     @property
     def _orphaned_bunker_count(self) -> int:
         if self.bot.expansions.amount_taken == 0:
             return 0
-        return self.bot.structures(UnitTypeId.BUNKER).filter(
+        return self.bot.expansions.defense_bunkers.filter(
             lambda bunker: not self.bot.expansions.closest_to(bunker).is_taken
         ).amount
 
@@ -68,9 +74,7 @@ class Bunker(Building):
 
     @property
     def _bunker_placement_pending(self) -> bool:
-        return (
-            self.bot.already_pending(UnitTypeId.BUNKER) - self.bot.structures(UnitTypeId.BUNKER).not_ready.amount
-        ) > 0
+        return len(self.bot.expansions.pending_defense_bunker_orders) > 0
 
     @property
     def expansions_without_defense(self) -> Expansions:
@@ -103,6 +107,12 @@ class Bunker(Building):
             return None
         to_build: Expansions = self.bot.expansions.bunker_mining_to_build
         return to_build.first.bunker_mining_position if to_build.amount >= 1 else None
+
+    @property
+    @override
+    def force_position(self) -> bool:
+        # the bunker mining position is precomputed and reserved: moving it would lose the bunker
+        return self._bunker_mining_missing is not None
 
     @property
     @override

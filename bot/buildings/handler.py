@@ -250,7 +250,7 @@ class BuildingsHandler:
             if (same_height_expansions.amount == 0):
                 return True
             closest_expansion: Expansion = same_height_expansions.closest_to(position)
-            if (closest_expansion.can_bunker_mine and position == closest_expansion.bunker_mining_position):
+            if (self.bot.expansions.is_bunker_mining_position(position)):
                 return False
             
             return (

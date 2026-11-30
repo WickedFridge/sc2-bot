@@ -6,6 +6,7 @@ from bot.macro.expansion import Expansion
 from bot.macro.map.map import MapData, get_map
 from sc2.bot_ai import BotAI
 from sc2.cache import CachedClass, custom_cache_once_per_frame
+from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 from sc2.unit import Unit
@@ -193,6 +194,37 @@ class Expansions(CachedClass):
         ]
         return Units(bunkers, self.bot)
 
+    def is_bunker_mining_position(self, position: Point2) -> bool:
+        """The position is a bunker mining slot (bunker or build order target)"""
+        return any(
+            expansion.bunker_mining_position is not None
+            and expansion.bunker_mining_position.distance_to(position) < 1
+            for expansion in self.expansions
+        )
+
+    @custom_cache_once_per_frame
+    def defense_bunkers(self) -> Units:
+        """Bunkers (in construction or ready) that aren't bunker mining bunkers"""
+        return self.bot.structures(UnitTypeId.BUNKER).tags_not_in(self.bunker_mining_bunkers.tags)
+
+    @custom_cache_once_per_frame
+    def bunker_build_order_targets(self) -> List[Point2]:
+        """Targets of the SCVs on their way to build a bunker (not placed yet: target is still a position)"""
+        return [
+            order.target
+            for worker in self.bot.workers
+            for order in worker.orders
+            if order.ability.id == AbilityId.TERRANBUILD_BUNKER and isinstance(order.target, Point2)
+        ]
+
+    @custom_cache_once_per_frame
+    def pending_defense_bunker_orders(self) -> List[Point2]:
+        """Bunker build order targets that aren't bunker mining slots"""
+        return [
+            target for target in self.bunker_build_order_targets
+            if not self.is_bunker_mining_position(target)
+        ]
+
     @custom_cache_once_per_frame
     def bunker_mining_to_build(self) -> Expansions:
         """Bases whose both refineries exist (in construction included) but without their mining bunker yet"""
@@ -201,6 +233,11 @@ class Expansions(CachedClass):
                 expansion.can_bunker_mine
                 and expansion.bunker_mining_position is not None
                 and expansion.bunker_mining_unit is None
+                # a worker is already on its way to build it
+                and not any(
+                    target.distance_to(expansion.bunker_mining_position) < 1
+                    for target in self.bunker_build_order_targets
+                )
                 and self.bot.gas_buildings.closer_than(10, expansion.position).amount == 2
                 # don't build it back once salvaged
                 and expansion.vespene_geysers.filter(lambda geyser: geyser.has_vespene).amount >= 1

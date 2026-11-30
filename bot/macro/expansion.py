@@ -15,7 +15,6 @@ from bot.utils.unit_functions import worker_amount_mineral_field, worker_amount_
 from sc2.bot_ai import BotAI
 from sc2.cache import CachedClass, custom_cache_once_per_frame
 from sc2.game_info import Ramp
-from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.ids.upgrade_id import UpgradeId
 from sc2.position import Point2
@@ -394,7 +393,7 @@ class Expansion(CachedClass):
     
     @custom_cache_once_per_frame
     def has_defensive_structure(self) -> bool:
-        defenses: Units = self.bot.structures([UnitTypeId.BUNKER, UnitTypeId.PLANETARYFORTRESS]).ready
+        defenses: Units = self._defensive_structures
         if (defenses.amount == 0):
             return False
         return (defenses.closest_distance_to(self.position) <= 12)
@@ -423,12 +422,9 @@ class Expansion(CachedClass):
 
     @custom_cache_once_per_frame
     def has_pending_bunker(self) -> bool:
-        """A bunker is in construction, or a worker is on its way to build one"""
-        positions: List[Point2] = [bunker.position for bunker in self.bot.structures(UnitTypeId.BUNKER).not_ready]
-        for worker in self.bot.workers:
-            for order in worker.orders:
-                if (order.ability.id == AbilityId.TERRANBUILD_BUNKER and isinstance(order.target, Point2)):
-                    positions.append(order.target)
+        """A defense bunker is in construction, or a worker is on its way to build one (bunker mining bunkers excluded)"""
+        positions: List[Point2] = [bunker.position for bunker in self.bot.expansions.defense_bunkers.not_ready]
+        positions.extend(self.bot.expansions.pending_defense_bunker_orders)
         return any(position.distance_to(self.position) <= 12 for position in positions)
 
     @custom_cache_once_per_frame
@@ -638,7 +634,14 @@ class Expansion(CachedClass):
     def defending_structure(self) -> Optional[Unit]:
         if (self.has_defensive_structure == False):
             return None
-        return self.bot.structures([UnitTypeId.BUNKER, UnitTypeId.PLANETARYFORTRESS]).ready.closest_to(self.position)
+        return self._defensive_structures.closest_to(self.position)
+
+    @property
+    def _defensive_structures(self) -> Units:
+        """Ready bunkers (bunker mining bunkers excluded) and planetary fortresses"""
+        return (
+            self.bot.expansions.defense_bunkers + self.bot.structures(UnitTypeId.PLANETARYFORTRESS)
+        ).ready
     
     @custom_cache_once_per_frame
     def is_fully_scouted(self) -> bool:
