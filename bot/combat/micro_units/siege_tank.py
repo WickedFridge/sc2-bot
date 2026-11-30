@@ -2,7 +2,7 @@ from __future__ import annotations
 from typing import List, Optional, override
 
 from bot.combat.micro_units.micro_unit import MicroUnit
-from bot.scouting.ghost_units.ghost_units import GhostUnit
+from bot.scouting.ghost_units.ghost_units import GhostUnit, GhostUnits
 from bot.utils.army import Army
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
@@ -17,6 +17,8 @@ class MicroSiegeTank(MicroUnit):
     MIN_SIEGE_SPACE: float = 1.5
     THRESHOLD: int = 1
     UNSIEGE_MARGIN: int = 2
+    HOLD_POSITION_DISTANCE: float = 5
+    HOLD_POSITION_THREAT_RADIUS: float = 20
     bonus_against_ground_armored: bool = True
     dont_siege_against: List[UnitTypeId] = [
         UnitTypeId.CREEPTUMOR,
@@ -35,6 +37,30 @@ class MicroSiegeTank(MicroUnit):
 
     def is_defending(self, tank: Unit) -> bool:
         return self.bot.structures.closest_distance_to(tank.position) < self.SIEGE_RANGE
+
+    def should_hold_defensive_position(self, tank: Unit) -> bool:
+        # a tank sieged at its retreat position holds a good defensive spot:
+        # unsieging because an enemy stands just outside range gives it an opening
+        if (tank.type_id != UnitTypeId.SIEGETANKSIEGED or self.bot.townhalls.amount == 0):
+            return False
+        if (tank.distance_to(self.retreat_position) > self.HOLD_POSITION_DISTANCE):
+            return False
+        local_ground_threats: Units = self.get_local_enemy_units(
+            tank.position,
+            radius=self.HOLD_POSITION_THREAT_RADIUS,
+            only_menacing=True,
+            include_structures=False,
+        ).filter(lambda enemy: enemy.is_flying == False)
+        if (local_ground_threats.amount >= 1):
+            return True
+        # enemies we lost sight of are still lurking around
+        local_ground_ghosts: GhostUnits = (
+            self.bot.ghost_units.assumed_enemy_units
+            .closer_than(self.HOLD_POSITION_THREAT_RADIUS, tank)
+            .not_flying
+            .filter(self.is_fighting_unit)
+        )
+        return local_ground_ghosts.amount >= 1
 
     def enemy_ground_range(self, enemy: Unit) -> float:
         # an unsieged enemy tank can siege anytime, count it with its sieged range
@@ -161,6 +187,9 @@ class MicroSiegeTank(MicroUnit):
             if tank.type_id == UnitTypeId.SIEGETANKSIEGED
             else self.get_enemies_close_siege_range(tank)
         )
+        # when chasing, the army moves on: don't leave the tank behind
+        if (not chase and enemies_close_siege_range.amount == 0 and self.should_hold_defensive_position(tank)):
+            return
         if (self.switch_mode(tank, enemies_close_siege_range, buildings_only=chase)):
             return
 
@@ -233,7 +262,7 @@ class MicroSiegeTank(MicroUnit):
         local_flying_townhall: Units = self.bot.structures([UnitTypeId.ORBITALCOMMANDFLYING, UnitTypeId.COMMANDCENTERFLYING]).in_distance_between(unit.position, 0, 10)
         retreat_position: Point2 = self.retreat_position if local_flying_townhall.amount == 0 else self.retreat_position.towards(local_flying_townhall.center, -5)
 
-        if (unit.distance_to(retreat_position) > 5):
+        if (unit.distance_to(retreat_position) > self.HOLD_POSITION_DISTANCE):
             # saving the tank matters more than the shots it could still take
             if (unit.type_id == UnitTypeId.SIEGETANKSIEGED):
                 unit(AbilityId.UNSIEGE_UNSIEGE)

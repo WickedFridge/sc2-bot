@@ -121,7 +121,8 @@ class MicroScoutingUnit(MicroUnit):
                 safest_spot: Point2 = self.bot.map.influence_maps.safest_spot_around_unit(unit)
                 unit.move(safest_spot)
                 return
-            unit.attack(closest_ghost_unit.position)
+            # step towards the assumed enemy while avoiding danger (an attack-move would walk straight)
+            unit.move(self.bot.map.influence_maps.safest_spot_towards(unit, closest_ghost_unit.position))
             return
 
         # if no enemy is in range, we are on cooldown and are in range, shoot the lowest unit
@@ -144,8 +145,10 @@ class MicroScoutingUnit(MicroUnit):
                     target: Unit = enemy_ground_in_range.sorted(lambda u: (u.health + u.shield, u.distance_to_squared(unit))).first
                     unit.attack(target)
                 else:
-                    # move toward closest enemy to chase
-                    unit.attack(enemy_ground.closest_to(unit))
+                    # chase the closest enemy through the safest path (an attack would walk straight, e.g. on KD8 charges)
+                    closest_enemy: Unit = enemy_ground.closest_to(unit)
+                    chase_spot: Optional[Point2] = self.bot.map.influence_maps.best_attacking_spot(unit, closest_enemy, risk=1)
+                    unit.move(chase_spot if chase_spot is not None else closest_enemy.position)
 
             
             # if we can't safely shoot, move away
@@ -202,7 +205,9 @@ class MicroScoutingUnit(MicroUnit):
             else:
                 unit.attack(target)
         else:
-            unit.attack(closest_worker)
+            # chase the closest worker through the safest path (an attack would walk straight)
+            chase_spot: Optional[Point2] = self.bot.map.influence_maps.best_attacking_spot(unit, closest_worker, risk=1)
+            unit.move(chase_spot if chase_spot is not None else closest_worker.position)
 
     @override
     async def disengage(self, unit: Unit, local_units: Units):

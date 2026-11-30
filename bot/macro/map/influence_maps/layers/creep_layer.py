@@ -225,11 +225,12 @@ class CreepLayer:
         if len(x_idxs) == 0:
             return None
 
-        dx = x_idxs - pos.x
-        dy = y_idxs - pos.y
+        # distances from the tile centers
+        dx = x_idxs + 0.5 - pos.x
+        dy = y_idxs + 0.5 - pos.y
         dist2 = dx*dx + dy*dy
         idx = np.argmin(dist2)
-        return Point2((x_idxs[idx], y_idxs[idx]))
+        return Point2((int(x_idxs[idx]) + 0.5, int(y_idxs[idx]) + 0.5))
 
     def direction_to_tumor(self, pos: Point2) -> Point2 | None:
         """Return normalized vector pointing toward nearest tumor based on gradient."""
@@ -264,15 +265,15 @@ class CreepLayer:
         cx = max(0, min(pos.x, w - 1))
         cy = max(0, min(pos.y, h - 1))
 
-        # Compute squared distance to avoid sqrt cost
-        dx = xs - cx
-        dy = ys - cy
+        # Compute squared distance (from the tile centers) to avoid sqrt cost
+        dx = xs + 0.5 - cx
+        dy = ys + 0.5 - cy
         dist2 = dx*dx + dy*dy
 
         idx = np.argmin(dist2)
 
-        # 4) Convert tile → world Point2
-        return Point2((xs[idx], ys[idx]))
+        # 4) Convert tile → world Point2 (tile center)
+        return Point2((int(xs[idx]) + 0.5, int(ys[idx]) + 0.5))
     
     def max_density_in_radius(self, pos: Point2, radius: float) -> tuple[float, Point2 | None]:
         x1, y1, masked = self.density.read_values(pos, radius)
@@ -288,7 +289,8 @@ class CreepLayer:
         iy = ys[0]
         ix = xs[0]
 
-        return max_val, Point2((x1 + ix, y1 + iy))
+        # tile center
+        return max_val, Point2((int(x1 + ix) + 0.5, int(y1 + iy) + 0.5))
     
     def detect_destroyed_tumor(self, unit: Unit):
         print("editing creep decay with dead tumor")

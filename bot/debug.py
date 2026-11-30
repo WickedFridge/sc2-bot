@@ -353,6 +353,12 @@ class Debug:
         )
 
         evaluator = DangerEvaluator(self.bot, masked, x1, y1)
+        # the slowest selected unit sets the pace
+        speed: float = min(unit.real_speed for unit in selected_units)
+        if (speed <= 0):
+            return
+        seconds_per_tile: float = 1 / speed
+        horizon: float = DangerEvaluator.horizon(8, seconds_per_tile)
 
         ys, xs = np.where(~masked.mask)
 
@@ -360,7 +366,7 @@ class Debug:
             end = Point2((x1 + ix, y1 + iy))
 
             path = sample_tile_path(start, end)
-            danger: float = evaluator.evaluate_path(path)
+            danger: float = evaluator.evaluate_path(path, seconds_per_tile, horizon)
 
             # Build a readable color scale
             red = min(255, int(danger * 255 / 40))

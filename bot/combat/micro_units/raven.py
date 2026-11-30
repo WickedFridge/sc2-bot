@@ -1,4 +1,4 @@
-from typing import Optional, Set, override
+from typing import List, Optional, Set, override
 
 from bot.combat.micro_units.micro_unit import MicroUnit
 from bot.utils.unit_supply import get_unit_supply
@@ -18,24 +18,32 @@ class MicroRaven(MicroUnit):
         INTERFERENCE_MATRIX_RANGE: int = 9
         MINIMAL_HEALTH_TARGET: int = 100
         MINIMAL_HEALTH_PERCENTAGE: float = 0.5
+
+        primary_targets: List[UnitTypeId] = [
+            UnitTypeId.SIEGETANKSIEGED,
+            UnitTypeId.SIEGETANK,
+            UnitTypeId.BATTLECRUISER,
+        ]
         
         close_enemy_units: Units = self.get_local_enemy_units(raven.position, INTERFERENCE_MATRIX_RANGE + 3, only_menacing=True, include_structures=False)
-        # TODO improve this, so far we consider that every unit that costs 3 or more supply is a good potential target
         potential_targets: Units = close_enemy_units.filter(
             lambda enemy_unit: (
                 get_unit_supply(enemy_unit.type_id) > 2
                 and not enemy_unit.has_buff(BuffId.RAVENSCRAMBLERMISSILE)
                 and (
-                    enemy_unit.health + enemy_unit.shield >= MINIMAL_HEALTH_TARGET
+                    enemy_unit.health + enemy_unit.shield >= MINIMAL_HEALTH_TARGET or enemy_unit.type_id == UnitTypeId.SIEGETANKSIEGED
                     or enemy_unit.health + enemy_unit.shield >= (enemy_unit.health_max + enemy_unit.shield_max) * MINIMAL_HEALTH_PERCENTAGE
                 )
-
             )
         )
-        
+
+        # if the enemy army is known to have primary targets, save the matrix for them
+        if (self.bot.scouting.known_enemy_army.units(primary_targets).amount >= 1):
+            potential_targets = potential_targets(primary_targets)
+
         if (potential_targets.amount == 0):
             return False
-        
+
         best_target: Unit = potential_targets.sorted(
             lambda enemy_unit: (
                 get_unit_supply(enemy_unit.type_id),
@@ -85,20 +93,29 @@ class MicroRaven(MicroUnit):
 
     async def raven_autoturret(self, raven: Unit, defending: bool = False) -> bool:
         CASTING_RANGE: int = 2
+        AUTOTURRET_RADIUS: float = 1
         AUTOTURRET_RANGE: int = 7 if self.bot.already_pending_upgrade(UpgradeId.HISECAUTOTRACKING) == 1 else 6
-        enemy_range: float = AUTOTURRET_RANGE + CASTING_RANGE if defending else CASTING_RANGE
-        potential_targets: Units = self.get_local_enemy_units(raven.position, enemy_range, only_menacing=defending, include_structures=True)
+        enemy_range: float = AUTOTURRET_RANGE + CASTING_RANGE
+        potential_targets: Units = self.get_local_enemy_units(raven.position, enemy_range, only_menacing=defending, include_structures=True).filter(
+            lambda enemy_unit: not self.is_creep_tumor(enemy_unit)
+        )
         if (potential_targets.amount == 0):
             return False
+        
         # find a position to cast auto turret
         target_enemy: Unit = potential_targets.sorted(
             lambda enemy_unit: (
-                -enemy_unit.health + enemy_unit.shield,
+                -(enemy_unit.health + enemy_unit.shield),
                 enemy_unit.distance_to(raven)
             )
         ).first
-        location: Point2 = await self.bot.find_placement(UnitTypeId.AUTOTURRET, near=target_enemy.position.towards(raven.position))
-        if (location):
+        
+        # cast as close as possible to the target without moving, but not on top of it (placement would be blocked)
+        distance_to_target: float = raven.distance_to(target_enemy)
+        cast_distance: float = max(0, min(CASTING_RANGE, distance_to_target - target_enemy.radius - AUTOTURRET_RADIUS))
+        theoric_target: Point2 = raven.position.towards(target_enemy.position, cast_distance)
+        location: Point2 = await self.bot.find_placement(UnitTypeId.AUTOTURRET, near=theoric_target, max_distance=3)
+        if (location is not None):
             print("Casting auto turret")
             raven(AbilityId.BUILDAUTOTURRET_AUTOTURRET, location)
             return True

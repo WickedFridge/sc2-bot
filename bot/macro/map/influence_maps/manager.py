@@ -110,10 +110,15 @@ class InfluenceMapManager:
         effects: bool = True,
         trajectory: bool = True,
         tile_filter: Optional[Callable[[Point2], bool]] = None,
+        seconds_per_tile: Optional[float] = None,
+        path_start: Optional[Point2] = None,
     ) -> tuple[Point2, float]:
         """
         Best scored tile around pos. tile_filter, if given, excludes the tiles it rejects:
         if it rejects them all, the returned score is -inf.
+        With trajectory and seconds_per_tile (the unit's speed), the value given to score_fn is the average DPS
+        taken going from path_start (default pos) to the tile, then staying there (see DangerEvaluator).
+        Otherwise it's the tile's own value.
         """
 
         # Get the masked window: returns x1, y1, masked_values
@@ -141,33 +146,38 @@ class InfluenceMapManager:
         x: int = int(rounded.x)
         y: int = int(rounded.y)
 
-        evaluator = DangerEvaluator(self.bot, masked_values, x1, y1)
-        
+        # trajectories need the unit's speed
+        evaluator: Optional[DangerEvaluator] = None
+        start: Point2 = Point2((x, y)) if path_start is None else path_start.rounded
+        if (trajectory and seconds_per_tile is not None):
+            # the window must hold the paths: a circle around pos containing path_start and every candidate
+            start_distance: float = start.distance_to(Point2((x, y)))
+            ex1, ey1, path_values = self.read(pos.position, radius + start_distance + 1, air, include_danger=danger, include_terrain_penalty=terrain, include_effects=effects)
+            evaluator = DangerEvaluator(self.bot, path_values, ex1, ey1)
+            horizon: float = DangerEvaluator.horizon(radius + start_distance, seconds_per_tile)
+
         best_point: Point2 = pos.position
         best_score: float = -np.inf
 
         for iy, ix in zip(ys, xs):
             
-            px: int = x1 + ix
-            py: int = y1 + iy
+            # plain ints, so the returned Point2 doesn't carry numpy types
+            px: int = int(x1 + ix)
+            py: int = int(y1 + iy)
+            # the tile's center is the actual destination
+            tile_center: Point2 = Point2((px + 0.5, py + 0.5))
 
-            if (tile_filter is not None and not tile_filter(Point2((px, py)))):
+            if (tile_filter is not None and not tile_filter(tile_center)):
                 continue
 
             dx: int = px - x
             dy: int = py - y
 
-            start: Point2 = Point2((x, y))
-            end: Point2 = Point2((px, py))
-
-            path: list[Point2] = sample_tile_path(
-                start,
-                end,
-            )
-
-            path_value: float = masked_values[iy, ix]
-            # path_value: float = evaluator.evaluate_path(path)
             value: float = masked_values[iy, ix]
+            path_value: float = value
+            if (evaluator is not None):
+                path: list[Point2] = sample_tile_path(start, Point2((px, py)))
+                path_value = evaluator.evaluate_path(path, seconds_per_tile, horizon)
 
             if (Dx is not None):
                 # 1. Forward/backward component
@@ -192,9 +202,15 @@ class InfluenceMapManager:
 
             if (score > best_score):
                 best_score = score
-                best_point = Point2((px, py))
+                best_point = tile_center
 
         return best_point, best_score
+
+    @staticmethod
+    def seconds_per_tile(unit: Unit) -> Optional[float]:
+        """None for a unit that can't move (no trajectory to evaluate)"""
+        speed: float = unit.real_speed
+        return 1 / speed if speed > 0 else None
 
     def best_grenade_target(self, reaper: Unit) -> tuple[Point2, float]:
         # assume most units have the same range as the reaper
@@ -221,7 +237,8 @@ class InfluenceMapManager:
         # Find safest (minimum danger)
         iy, ix = np.unravel_index(masked_values.argmax(), masked_values.shape)
 
-        return Point2((x1 + ix, y1 + iy))
+        # center of the tile, plain floats
+        return Point2((int(x1 + ix) + 0.5, int(y1 + iy) + 0.5))
     
     
     def best_attacking_spot(
@@ -262,6 +279,9 @@ class InfluenceMapManager:
             score_fn=lambda value, towards, extend: (-value + extend / 2 + towards * weight_t + range_bias * weight_r),
             prefer_direction=unit.position,
             tile_filter=tile_filter,
+            seconds_per_tile=self.seconds_per_tile(unit),
+            # tiles are searched around the target, but the unit walks from its own position
+            path_start=unit.position,
         )
         if (tile_filter is not None and score == -np.inf):
             return None
@@ -287,6 +307,7 @@ class InfluenceMapManager:
             air,
             score_fn=lambda value, towards, extend: (-value - extend),
             prefer_direction=None,
+            seconds_per_tile=self.seconds_per_tile(unit),
         )
         return position
     
@@ -301,6 +322,7 @@ class InfluenceMapManager:
             air,
             score_fn=lambda value, towards, extend: (-value + towards),
             prefer_direction=direction.position,
+            seconds_per_tile=self.seconds_per_tile(unit),
         )
         return position
     
@@ -322,6 +344,7 @@ class InfluenceMapManager:
             score_fn=lambda value, towards, extend: (-value - 2 * towards + extend),
             prefer_direction=direction.position,
             tile_filter=tile_filter,
+            seconds_per_tile=self.seconds_per_tile(unit),
         )
         if (tile_filter is not None and score == -np.inf):
             return None

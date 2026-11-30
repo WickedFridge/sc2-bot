@@ -222,7 +222,12 @@ class SelectOrders:
             if (army.scout_units_health_percentage > 0.3):
                 return Orders.FIGHT_OFFENSE
             return Orders.RETREAT
-        
+
+        # Matrixed enemies weigh 0 supply since they can't fight, but they're free kills
+        local_matrixed_enemies: Units = local_enemy_units.filter(lambda unit: unit.has_buff(BuffId.RAVENSCRAMBLERMISSILE))
+        if (local_matrixed_enemies.amount >= 1 and army.can_attack_any(local_matrixed_enemies)):
+            return Orders.FIGHT_OFFENSE
+
         # if we should defend
         if (distance_building_to_enemies <= 10 and closest_building_to_enemies.distance_to(army.center) <= self.DEFENSE_RANGE_LIMIT):
             return Orders.DEFEND
@@ -324,7 +329,12 @@ class SelectOrders:
                 global_enemy_menacing=global_enemy_menacing,
                 only_static_enemies=only_static_enemies
             )
-        
+
+        # -- Matrixed enemies weigh 0 supply since they can't fight, but they're free kills: chase them
+        local_matrixed_enemies: Units = local_enemy_units.filter(lambda unit: unit.has_buff(BuffId.RAVENSCRAMBLERMISSILE))
+        if (local_matrixed_enemies.amount >= 1 and army.can_attack_any(local_matrixed_enemies)):
+            return Orders.FIGHT_CHASE
+
         # -- Clean slow unharmed enemy units
         if (self.should_clean_unharmed_units(army, global_unarmed_enemies)):
             return Orders.FIGHT_CHASE

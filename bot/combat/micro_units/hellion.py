@@ -38,6 +38,17 @@ class MicroHellion(MicroScoutingUnit):
         await super().chase_buildings(unit, army, target)
     
     @override
+    async def scout(self, unit: Unit, local_units: Units):
+        # stay in defense against Reapers if we don't have marines
+        if (
+            self.bot.scouting.known_enemy_army.units(UnitTypeId.REAPER).amount >= 1
+            and self.bot.units(UnitTypeId.MARINE).amount < 2
+        ):
+            await super().retreat(unit, local_units)
+
+        return await super().scout(unit, local_units)
+    
+    @override
     async def retreat(self, unit: Unit, local_units: Units):
         if (local_units(UnitTypeId.MEDIVAC).amount >= 1):
             unit(AbilityId.MORPH_HELLBAT)
