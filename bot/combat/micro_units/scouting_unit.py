@@ -8,11 +8,29 @@ from bot.scouting.ghost_units.ghost_units import GhostUnit, GhostUnits
 from bot.utils.matchup import Matchup
 from bot.utils.point2_functions.dfs_positions import dfs_in_pathing
 from bot.utils.point2_functions.utils import closest_point
-from bot.utils.unit_tags import townhalls
+from bot.utils.unit_tags import townhalls, tower_types
+from sc2.bot_ai import BotAI
 from sc2.cache import custom_cache_once_per_frame
 from sc2.position import Point2
 from sc2.unit import Unit
 from sc2.units import Units
+
+# a defensive structure covers a point up to its range + radius + this margin
+TOWER_COVER_MARGIN: float = 1
+# scouts only switch to HARASS if a worker is covered by at most this much tower DPS
+HARASS_MAX_WORKER_DANGER: float = 0
+
+
+def tower_ground_danger(bot: BotAI, point: Point2) -> float:
+    """
+    Ground DPS of the enemy defensive structures covering point.
+    Shield batteries and turrets don't shoot ground, so they weigh 0 (bunkers have a hardcoded dps in sc2/unit.py).
+    """
+    danger: float = 0
+    for tower in bot.enemy_structures(tower_types).ready:
+        if (tower.ground_dps > 0 and tower.distance_to(point) <= tower.ground_range + tower.radius + TOWER_COVER_MARGIN):
+            danger += tower.ground_dps
+    return danger
 
 
 class MicroScoutingUnit(MicroUnit):
@@ -20,6 +38,11 @@ class MicroScoutingUnit(MicroUnit):
     DETOUR_SCOUT_DISTANCE: float = 20
     # past this distance from the next unscouted point, head for the base center instead
     BASE_APPROACH_DISTANCE: float = 15
+    # scouts path around zones whose danger would kill them in less than this (health / danger, roughly x1.8 in real seconds
+    # since the danger map stacks FALLOFF_LEVELS): the lower the health, the more careful
+    TOLERATED_DANGER_SECONDS: float = 3
+    # a worker covered by this much tower DPS counts as twice as far / twice as healthy when picking a harass target
+    WORKER_DANGER_REFERENCE: float = 10
 
     @custom_cache_once_per_frame
     def enemy_bases_to_scout(self) -> Expansions:
@@ -109,7 +132,30 @@ class MicroScoutingUnit(MicroUnit):
             visibility = self.bot.state.visibility
             if (any(visibility[mf.position.rounded] == 0 for mf in expansion.mineral_fields)):
                 unit.move(expansion.mineral_line)
-        unit.move(self.scout_target(unit))
+                return
+        target: Point2 = self.scout_target(unit)
+        # step around dangerous zones (towers, ghost units, effects...) instead of walking straight into them,
+        # otherwise keep the game pathing (safest_spot_towards is local and can get stuck in corners)
+        if (self.is_danger_around(unit)):
+            target = self.bot.map.influence_maps.safest_spot_towards(unit, target)
+        unit.move(target)
+
+    def is_danger_around(self, unit: Unit) -> bool:
+        """True if the unit could step, within its next moves, into a zone more dangerous than its health allows"""
+        radius: float = unit.real_speed * 1.4
+        # no terrain penalty (walls aren't a danger), no creep (it multiplies the values)
+        _, _, values = self.bot.map.influence_maps.read(
+            unit.position, radius, air=unit.is_flying,
+            include_terrain_penalty=False, include_effects=True, include_creep=False,
+        )
+        if (values.count() == 0):
+            return False
+        threshold: float = (unit.health + unit.shield) / self.TOLERATED_DANGER_SECONDS
+        return float(values.max()) > threshold
+
+    def worker_danger_factor(self, worker: Unit) -> float:
+        """1 for a worker out of reach of any defensive structure, higher the more it's covered"""
+        return 1 + tower_ground_danger(self.bot, worker.position) / self.WORKER_DANGER_REFERENCE
 
     @override
     async def fight(self, unit: Unit, local_units: Units, chase: bool = False):
@@ -172,8 +218,10 @@ class MicroScoutingUnit(MicroUnit):
     async def harass(self, unit: Unit, local_units: Units, workers: Units):
         # calculate the range of the unit based on its movement speed + range + cooldown
         closest_worker: Unit = workers.closest_to(unit)
+        # favor close workers out of reach of defensive structures, without forbidding the others
+        best_worker: Unit = min(workers, key=lambda worker: worker.distance_to(unit) * self.worker_danger_factor(worker))
         worker_potential_targets: Units = self.get_potential_targets(unit).sorted(
-            lambda worker: ((worker.health + worker.shield), worker.distance_to(unit))
+            lambda worker: ((worker.health + worker.shield) * self.worker_danger_factor(worker), worker.distance_to(unit))
         )
         
         # first case : we're dangerously close to a worker => retreat to a safer spot
@@ -190,7 +238,7 @@ class MicroScoutingUnit(MicroUnit):
         # in these case we should target a worker
         if (worker_potential_targets.amount >= 1 or unit.weapon_cooldown > self.WEAPON_READY_THRESHOLD):
             # define the best target
-            target: Unit = worker_potential_targets.first if worker_potential_targets.amount >= 1 else closest_worker
+            target: Unit = worker_potential_targets.first if worker_potential_targets.amount >= 1 else best_worker
             # if we're not on cooldown and workers are really close, run away
             if (unit.weapon_cooldown > self.WEAPON_READY_THRESHOLD):
                 if (workers.closest_distance_to(unit) <= 1.5 and unit.health_percentage < 1):
@@ -205,9 +253,9 @@ class MicroScoutingUnit(MicroUnit):
             else:
                 unit.attack(target)
         else:
-            # chase the closest worker through the safest path (an attack would walk straight)
-            chase_spot: Optional[Point2] = self.bot.map.influence_maps.best_attacking_spot(unit, closest_worker, risk=1)
-            unit.move(chase_spot if chase_spot is not None else closest_worker.position)
+            # chase the best worker through the safest path (an attack would walk straight)
+            chase_spot: Optional[Point2] = self.bot.map.influence_maps.best_attacking_spot(unit, best_worker, risk=1)
+            unit.move(chase_spot if chase_spot is not None else best_worker.position)
 
     @override
     async def disengage(self, unit: Unit, local_units: Units):

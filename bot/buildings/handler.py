@@ -863,7 +863,22 @@ class BuildingsHandler:
             flying_building(AbilityId.LAND, land_position)
         
         
+        # never open the wall while enemy ground units (workers included) are around the ramp
+        WALL_DANGER_RADIUS: int = 5
+        ramp = self.bot.main_base_ramp
+        enemies_near_wall: bool = self.bot.enemy_units.filter(
+            lambda unit: (
+                not unit.is_flying
+                and (
+                    unit.distance_to(ramp.top_center) < WALL_DANGER_RADIUS
+                    or unit.distance_to(ramp.bottom_center) < WALL_DANGER_RADIUS
+                )
+            )
+        ).amount >= 1
+
         for production_building in production_buildings_without_addon:
+            if (enemies_near_wall and production_building.position == ramp.barracks_in_middle):
+                continue
             if (free_addons_count >= 1 and production_building.type_id == UnitTypeId.BARRACKS):
                 free_addons_count -= 1
                 print(f"[reposition_buildings] Lifting {production_building.type_id} to take the free {free_addons.first.type_id}")
@@ -877,17 +892,19 @@ class BuildingsHandler:
                 continue
             
             # if we're on the wall and either the next step isn't an addon or the situation needs an early wall we don't lift
-            if (production_building.position == self.bot.main_base_ramp.barracks_in_middle
-                and (
-                    not self.bot.build_order.build.is_completed
-                    and UnitTypeId.BARRACKSREACTOR not in self.bot.build_order.build.pending_ids
-                    and UnitTypeId.BARRACKSTECHLAB not in self.bot.build_order.build.pending_ids
+            if (
+                production_building.position == ramp.barracks_in_middle
+                and ((
+                        not self.bot.build_order.build.is_completed
+                        and UnitTypeId.BARRACKSREACTOR not in self.bot.build_order.build.pending_ids
+                        and UnitTypeId.BARRACKSTECHLAB not in self.bot.build_order.build.pending_ids
+                    )
+                    or self.bot.scouting.situation in [
+                        Situation.CHEESE_WORKER_RUSH,
+                        Situation.CHEESE_CANNON_RUSH,
+                        Situation.CHEESE_LING_FLOOD
+                    ]
                 )
-                or self.bot.scouting.situation in [
-                    Situation.CHEESE_WORKER_RUSH,
-                    Situation.CHEESE_CANNON_RUSH,
-                    Situation.CHEESE_LING_FLOOD
-                ]
             ):
                 continue
             

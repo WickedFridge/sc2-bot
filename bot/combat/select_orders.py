@@ -1,6 +1,7 @@
 import math
 from typing import List, Optional, Set
 from bot.combat.bunker_micro import BunkerMicro
+from bot.combat.micro_units.scouting_unit import HARASS_MAX_WORKER_DANGER, tower_ground_danger
 from bot.macro.expansion import Expansion
 from bot.macro.expansion_manager import Expansions
 from bot.macro.map.influence_maps.manager import InfluenceMapManager
@@ -167,7 +168,10 @@ class SelectOrders:
         situation: Situation = self.bot.scouting.situation
         # Enemy units
         ghost_enemy_units: GhostUnits = self.bot.ghost_units.assumed_enemy_units
-        local_enemy_units: Units = self.get_local_enemy_units(army.units.center, army.radius)
+        # scouts don't fight defensive structures, they path around them (see MicroScoutingUnit.scout)
+        local_enemy_units: Units = self.get_local_enemy_units(army.units.center, army.radius).filter(
+            lambda unit: unit.type_id not in tower_types
+        )
         local_enemy_ghosts: GhostUnits = ghost_enemy_units.filter(
             lambda ghost: ghost.position.distance_to(army.units.center) <= army.radius + 10
         )
@@ -181,11 +185,13 @@ class SelectOrders:
             local_enemy_supply += local_ghost_army.weighted_supply + local_hidden_army.weighted_supply
         # enemy buildings and workers
         global_enemy_buildings: Units = self.bot.enemy_structures
+        # workers worth harassing: the ones covered by defensive structures don't trigger HARASS
         local_enemy_workers: Units = self.bot.enemy_units.filter(
             lambda unit: (
                 unit.distance_to(army.units.center) <= 30
                 and unit.can_be_attacked
                 and unit.type_id in worker_types
+                and tower_ground_danger(self.bot, unit.position) <= HARASS_MAX_WORKER_DANGER
             )
         )
         # useful in case of canon/bunker rush

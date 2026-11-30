@@ -8,7 +8,7 @@ from bot.macro.expansion import Expansion
 from bot.macro.expansion_manager import Expansions
 from bot.scouting.ghost_units.ghost_units import GhostUnit, GhostUnits
 from bot.utils.army import Army
-from bot.utils.point2_functions.utils import center
+from bot.utils.point2_functions.utils import center, closest_point
 from sc2.cache import CachedClass, custom_cache_once_per_frame
 from sc2.ids.buff_id import BuffId
 from sc2.ids.effect_id import EffectId
@@ -690,11 +690,23 @@ class MicroUnit(CachedClass):
                 unit.move(safest_spot)
                 return
 
-        # Don't get in the way of flying townhalls
-        flying_townhalls: Units = self.bot.structures({UnitTypeId.ORBITALCOMMANDFLYING, UnitTypeId.COMMANDCENTERFLYING}).closer_than(10, unit)
-        if (flying_townhalls.amount >= 1):
-            townhall: Unit = flying_townhalls.closest_to(unit)
-            landing_spot: Point2 = townhall.order_target if isinstance(townhall.order_target, Point2) else townhall.position
+        # Don't get in the way of flying buildings (townhalls, and production buildings landing
+        # after an addon swap: the main's retreat position is the wall's barracks spot)
+        flying_buildings: Units = self.bot.structures({
+            UnitTypeId.ORBITALCOMMANDFLYING,
+            UnitTypeId.COMMANDCENTERFLYING,
+            UnitTypeId.BARRACKSFLYING,
+            UnitTypeId.FACTORYFLYING,
+            UnitTypeId.STARPORTFLYING,
+        })
+        # only the buildings heading (or hovering) close to us matter, not the ones flying far away
+        landing_spots: List[Point2] = [
+            flying_building.order_target if isinstance(flying_building.order_target, Point2) else flying_building.position
+            for flying_building in flying_buildings
+        ]
+        close_landing_spots: List[Point2] = [spot for spot in landing_spots if unit.distance_to(spot) < 5]
+        if (len(close_landing_spots) >= 1):
+            landing_spot: Point2 = closest_point(unit.position, close_landing_spots)
             retreat_position = unit.position.towards(landing_spot, -10)
         
         if (unit.is_flying and self.safety_disengage(unit)):

@@ -225,6 +225,14 @@ class StrategyHandler:
             )
         )
         
+        # checked before proxy buildings: a worker pull (e.g. after a proxy gate) is the more urgent threat,
+        # once it's cleared we fall back on the proxy situation if the buildings are still there
+        if (
+            close_workers.amount >= 3
+            and not self._exit_condition_met(Situation.CHEESE_WORKER_RUSH)
+        ):
+            return Situation.CHEESE_WORKER_RUSH
+
         if (proxy_buildings.amount >= 1):
             for building in proxy_buildings:
                 match (building.type_id):
@@ -235,12 +243,6 @@ class StrategyHandler:
                         pass
             if (not self._exit_condition_met(Situation.CHEESE_PROXY_BUILDINGS)):
                 return Situation.CHEESE_PROXY_BUILDINGS
-        
-        if (
-            close_workers.amount >= 3
-            and not self._exit_condition_met(Situation.CHEESE_WORKER_RUSH)
-        ):
-            return Situation.CHEESE_WORKER_RUSH
 
         # detect ling drone rush
         zerglings: Units = menacing_enemy_units(UnitTypeId.ZERGLING)
@@ -433,6 +435,7 @@ class StrategyHandler:
         situation: Situation = self.bot.scouting.situation
         if (situation == self.last_reacted_situation):
             return
+        previous_situation: Optional[Situation] = self.last_reacted_situation
         self.last_reacted_situation = situation
 
         defensive_response: Optional[BuildOrder] = self.bot.build_order.dispatcher.get_defensive_response(situation)
@@ -475,7 +478,12 @@ class StrategyHandler:
                 )
                 for scv in scv_building_refinery:
                     scv.stop()
-        
+
+        # only cancel expansions/bunkers when entering a cheese, not when switching from one cheese to another
+        # (e.g. proxy gate -> worker pull -> back to proxy gate), otherwise we'd cancel what we rebuilt in between
+        if (previous_situation is not None and previous_situation.is_cheese):
+            return
+
         # cancel B2/B3 and switch towards Conservative Expand, don't cancel indoor CCs
         expand_in_construction: Units = self.bot.townhalls.not_ready.filter(
             lambda th: (

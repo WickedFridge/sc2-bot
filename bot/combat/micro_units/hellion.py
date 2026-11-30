@@ -45,8 +45,8 @@ class MicroHellion(MicroScoutingUnit):
             and self.bot.units(UnitTypeId.MARINE).amount < 2
         ):
             await super().retreat(unit, local_units)
-
-        return await super().scout(unit, local_units)
+            return
+        await super().scout(unit, local_units)
     
     @override
     async def retreat(self, unit: Unit, local_units: Units):

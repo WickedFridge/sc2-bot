@@ -112,7 +112,8 @@ class DangerMap:
         self.reset()
         units: Units = self.bot.enemy_units
         if (include_structures):
-            units += self.bot.enemy_structures(tower_types)
+            # not +=: Units.__iadd__ extends in place, which would add the towers to bot.enemy_units
+            units = units + self.bot.enemy_structures(tower_types)
         
         for unit in units:
             self.update_unit(unit)
