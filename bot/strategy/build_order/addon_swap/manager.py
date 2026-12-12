@@ -23,6 +23,14 @@ PRE_LIFT_STATES: Set[SwapState] = {
     SwapState.RECIPIENT_LIFTING,
 }
 
+# States reached once the donor has lifted off its addon: the donor is free again
+# (it can build a new addon or produce) whether it is still flying or already landed.
+DONOR_RELEASED_STATES: Set[SwapState] = {
+    SwapState.RECIPIENT_LIFTING,
+    SwapState.RECIPIENT_LANDING,
+    SwapState.DONOR_LANDING,
+}
+
 
 class AddonSwapManager:
     """
@@ -58,16 +66,18 @@ class AddonSwapManager:
         Tags of all buildings currently reserved or mid-swap.
         Includes reserved_donor_tag to protect PENDING detach swaps
         from being stolen by concurrent swaps.
+        The donor is released as soon as it has lifted off its addon.
         """
         tags: Set[int] = set()
         for swap in self.swap_plans:
             if (swap.is_finished):
                 continue
-            if (swap.reserved_donor_tag is not None):
+            donor_released: bool = swap.state in DONOR_RELEASED_STATES
+            if (swap.reserved_donor_tag is not None and not donor_released):
                 tags.add(swap.reserved_donor_tag)
             if (not swap.is_active):
                 continue
-            if (swap.donor_tag is not None):
+            if (swap.donor_tag is not None and not donor_released):
                 tags.add(swap.donor_tag)
             if (swap.recipient_tag is not None):
                 tags.add(swap.recipient_tag)
@@ -85,7 +95,7 @@ class AddonSwapManager:
         for swap in self.swap_plans:
             if (swap.state not in PRE_LIFT_STATES):
                 continue
-            if (swap.donor_tag is not None):
+            if (swap.donor_tag is not None and swap.state not in DONOR_RELEASED_STATES):
                 tags.add(swap.donor_tag)
             if (swap.recipient_tag is not None):
                 tags.add(swap.recipient_tag)
@@ -141,6 +151,10 @@ class AddonSwapManager:
                 continue
 
             if (tag not in (swap.donor_tag, swap.recipient_tag)):
+                continue
+
+            # a released donor no longer matters to the swap
+            if (tag == swap.donor_tag and swap.state in DONOR_RELEASED_STATES):
                 continue
 
             if (self.bot.build_order.build.is_completed):

@@ -58,10 +58,10 @@ class BuildOrderManager:
                 ]
             case Matchup.TvZ:
                 return [
-                    TwoRaxReapersKokabuild,
-                    TwoRaxReapersHellbatPush,
+                    # TwoRaxReapersKokabuild,
+                    # TwoRaxReapersHellbatPush,
                     Greedy22Timing,
-                    Bansheeseburger,
+                    # Bansheeseburger,
                     # DefensiveCyclone,
                     # KokaBuild,
                     # CCFirstTwoRax,

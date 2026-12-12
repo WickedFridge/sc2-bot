@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Optional, Set
 from bot.strategy.build_order.addon_swap.abilities import ADDON_BUILD_ABILITIES
 from bot.strategy.build_order.addon_swap.state import SwapState
 from bot.utils.unit_functions import get_addon_id
+from bot.utils.unit_tags import add_ons
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 from sc2.unit import Unit
@@ -203,11 +204,20 @@ class SwapPlan(ABC):
                 and not b.has_add_on
                 and not self.is_building_addon(b)
                 and not b.is_flying
+                and not self.has_addon_in_slot(b)
             )
         )
         if (not candidates):
             return None
         return max(candidates, key=lambda b: b.build_progress)
+
+    def has_addon_in_slot(self, building: Unit) -> bool:
+        """
+        True if an addon already stands at the building's addon position. A building
+        built next to a free addon attaches to it on completion, but has_add_on stays
+        False until then: picking it as recipient would detach it from that addon.
+        """
+        return self.bot.structures(add_ons).closer_than(1, building.add_on_position).amount > 0
 
     @staticmethod
     def is_building_addon(building: Unit) -> bool:

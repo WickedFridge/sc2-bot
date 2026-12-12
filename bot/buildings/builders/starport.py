@@ -40,13 +40,17 @@ class Starport(Building):
                 return True
             case 1|2: 
                 return (
-                    self.base_amount >= 3
-                    and refineries_amount >= 6
+                    refineries_amount >= 6
                     and ebays_amount >= 2
                     and flying_units_amount >= 2
                     and (
-                        self.bot.composition_manager.vikings_amount >= 4 * self.amount
-                        or raven_target > amount_excluding_reactors
+                        (
+                            self.base_amount >= 3
+                            and self.bot.composition_manager.vikings_amount >= 4 * self.amount
+                        ) or (
+                            self.base_amount >= 4
+                            and raven_target > amount_excluding_reactors
+                        )
                     )
                 )
             case 3:

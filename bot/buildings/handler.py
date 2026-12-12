@@ -382,7 +382,7 @@ class BuildingsHandler:
                 continue
             if (creep_cleaners.closer_than(BASE_RADIUS, expansion.position).amount < MIN_FIGHTING_UNITS):
                 continue
-            density, position = creep_layer.max_density_in_radius(expansion.position, BASE_RADIUS)
+            density, position = creep_layer.max_density_in_radius(expansion.position, BASE_RADIUS, creep_layer.tumor_density)
             if (try_scan(position, density)):
                 print("scanning creep around base")
                 return True
@@ -396,7 +396,7 @@ class BuildingsHandler:
                 continue
             if (creep_cleaners.closer_than(GROUP_RADIUS, unit).amount < MIN_FIGHTING_UNITS):
                 continue
-            density, position = creep_layer.max_density_in_radius(unit.position, unit.ground_range)
+            density, position = creep_layer.max_density_in_radius(unit.position, unit.ground_range, creep_layer.tumor_density)
             if (density > best_density):
                 best_density = density
                 best_position = position

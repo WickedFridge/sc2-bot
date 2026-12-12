@@ -255,7 +255,7 @@ class ArmyCompositionManager(CachedClass):
 
         max_army_supply: int = 200 - self.wicked.trainer.scv.max_amount
         composition: Composition = Composition(self.bot, max_army_supply)
-        marine_count: int = int(self.wicked.units(UnitTypeId.MARINE).amount + self.wicked.already_pending(UnitTypeId.MARINE))
+        marine_count: int = int(units(UnitTypeId.MARINE).amount + self.wicked.already_pending(UnitTypeId.MARINE))
 
         for unit_type in available_units:
             if (self.default_amount(unit_type)):

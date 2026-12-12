@@ -45,12 +45,14 @@ class Greedy22Timing(MacroBuild):
             BuildOrderStep(bot, self, '+1 def', UpgradeId.TERRANINFANTRYARMORSLEVEL1, requirements=[(UnitTypeId.ENGINEERINGBAY, 2, True)]),
             BuildOrderStep(bot, self, 'Rax 2', UnitTypeId.BARRACKS, target_count=2, requirements=[(UnitTypeId.ENGINEERINGBAY, 2, True)]),
             BuildOrderStep(bot, self, 'Rax 3', UnitTypeId.BARRACKS, target_count=3, upgrades_required=[UpgradeId.TERRANINFANTRYARMORSLEVEL1]),
+            BuildOrderStep(bot, self, 'stim', UpgradeId.STIMPACK, requirements=[(UnitTypeId.BARRACKS, 3, False)]),
             BuildOrderStep(bot, self, 'Reactor #2 (from facto)', UnitTypeId.FACTORYREACTOR, target_count=2, requirements=[(UnitTypeId.BARRACKS, 3, False)]),
-            BuildOrderStep(bot, self, 'stim', UpgradeId.STIMPACK, requirements=[(UnitTypeId.FACTORYREACTOR, 2, False)]),
-            BuildOrderStep(bot, self, 'gas #3/4', UnitTypeId.REFINERY, target_count=4, upgrades_required=[UpgradeId.STIMPACK], workers=28),
+            BuildOrderStep(bot, self, 'gas #3', UnitTypeId.REFINERY, target_count=3, upgrades_required=[UpgradeId.STIMPACK], workers=35),
+            BuildOrderStep(bot, self, 'gas #4', UnitTypeId.REFINERY, target_count=4, upgrades_required=[UpgradeId.STIMPACK], workers=42),
             BuildOrderStep(bot, self, 'starport', UnitTypeId.STARPORT, requirements=[(UnitTypeId.BARRACKS, 3, True)]),
             BuildOrderStep(bot, self, 'Reactor #3 (from facto)', UnitTypeId.FACTORYREACTOR, target_count=3, requirements=[(UnitTypeId.STARPORT, 1, False)]),
-            BuildOrderStep(bot, self, 'Armory', UnitTypeId.ARMORY, target_count=1, requirements=[(UnitTypeId.FACTORYREACTOR, 1, False), (UnitTypeId.STARPORT, 1, False)]),
+            BuildOrderStep(bot, self, 'Armory', UnitTypeId.ARMORY, target_count=1, requirements=[(UnitTypeId.REACTOR, 3, False), (UnitTypeId.STARPORT, 1, False)]),
+            BuildOrderStep(bot, self, 'facto techlab', UnitTypeId.FACTORYTECHLAB, target_count=2, requirements=[(UnitTypeId.ARMORY, 1, False)]),
         ]
 
         self.production_queues = [
@@ -75,14 +77,12 @@ class Greedy22Timing(MacroBuild):
                 UnitTypeId.FACTORY,
                 UnitTypeId.REACTOR,
             ),
-            AddonSwap(
+            AddonDetachSwap(
                 bot,
                 UnitTypeId.FACTORY,
-                UnitTypeId.BARRACKS,
                 UnitTypeId.REACTOR,
                 condition=lambda: (
-                    self.bot.structures(UnitTypeId.BARRACKS).amount >= 2
-                    and self.bot.composition_manager.should_train(UnitTypeId.HELLION) == False
+                    self.bot.composition_manager.should_train(UnitTypeId.HELLION) == False
                 ),
             ),
             AddonSwap(

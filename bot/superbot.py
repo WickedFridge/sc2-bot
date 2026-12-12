@@ -86,13 +86,11 @@ class Superbot(BotAI):
     
     @property_cache_once_per_frame
     def units_with_passengers(self) -> Units:
+        """Our units + the passengers of every loaded transport (medivacs, bunkers, loaded CCs...)"""
         units: Units = self.units.copy()
-        if (units.amount == 0):
-            return units
-        for medivac in units(UnitTypeId.MEDIVAC):
-            if (medivac.has_cargo):
-                for passenger in medivac.passengers:
-                    units.append(passenger)
+        for transport in (self.units + self.structures).filter(lambda unit: unit.has_cargo):
+            for passenger in transport.passengers:
+                units.append(passenger)
         return units
     
     def equivalences(self, unit_type: UnitTypeId) -> List[UnitTypeId]:

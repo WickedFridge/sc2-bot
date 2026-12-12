@@ -75,7 +75,12 @@ class AddonAttachSwap(SwapPlan):
             return
 
         potential_recipients: Units = self.bot.structures(self.recipient_type).filter(
-            lambda b: b.tag not in busy and not b.has_add_on and b.is_ready
+            lambda b: (
+                b.tag not in busy
+                and not b.has_add_on
+                and b.is_ready
+                and not self.has_addon_in_slot(b)
+            )
         )
         if (potential_recipients.amount == 0):
             return
