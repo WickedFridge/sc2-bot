@@ -370,7 +370,7 @@ class StrategyHandler:
                         self.bot.expansions.enemy_b2.is_free
                         or (
                             self.bot.time <= 210
-                            or (
+                            and (
                                 self.bot.expansions.enemy_b2.is_unknown
                                 and not self.bot.expansions.enemy_b2.has_enemy_buildings_around
                             ) 

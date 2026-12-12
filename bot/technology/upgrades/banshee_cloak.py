@@ -15,4 +15,4 @@ class BansheeCloak(Upgrade):
     @property
     @override
     def custom_conditions(self) -> bool:
-        return False
+        return self.in_build_order
