@@ -32,6 +32,14 @@ MAP_GAP_SCALE: float = 0.3
 MAP_CONFIDENCE_GAMES: float = 3.0
 
 
+def major_version(version: str) -> int:
+    """'2.3' -> 2. An unreadable version counts as 0, so it never matches a real build version."""
+    try:
+        return int(version.split(".")[0])
+    except ValueError:
+        return 0
+
+
 @dataclass
 class BuildScore:
     wins: float = 0.0
@@ -85,6 +93,7 @@ class BuildSelector:
         map_name: str,
     ) -> Type[BuildOrder]:
         names: List[str] = [candidate.name.name for candidate in candidates]
+        majors: Dict[str, int] = {candidate.name.name: major_version(candidate.version) for candidate in candidates}
         # the opening is credited with the result of the whole match, reactions included
         openings: List[Decision] = []
         for match in self.history.load():
@@ -92,6 +101,8 @@ class BuildSelector:
             if (
                 decision is not None
                 and decision.build in names
+                # games played before the build's last rework don't tell anything about it anymore
+                and major_version(decision.version) == majors[decision.build]
                 and match.source == self.source
                 and match.matchup == matchup.name
                 and self.match_score(match) is not None

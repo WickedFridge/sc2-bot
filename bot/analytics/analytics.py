@@ -49,7 +49,11 @@ class Analytics:
                 opponent_race=MATCHUP_TO_RACE[self.bot.matchup].name,
                 map=self.bot.game_info.map_name,
                 matchup=self.bot.matchup.name,
-                builds=[BuildUsage(self.bot.build_order.build.name.name, self.bot.time)],
+                builds=[BuildUsage(
+                    self.bot.build_order.build.name.name,
+                    self.bot.time,
+                    version=self.bot.build_order.build.version,
+                )],
                 cheeses=[],
             )
             self.history.save_current(self.record)
@@ -68,11 +72,11 @@ class Analytics:
         except Exception as e:
             print(f"[Analytics] recover_crashed_match failed: {e}")
 
-    def record_build_switch(self, build_name: str, time: float, trigger: str) -> None:
+    def record_build_switch(self, build_name: str, version: str, time: float, trigger: str) -> None:
         if (self.record is None):
             return
         try:
-            self.record.builds.append(BuildUsage(build_name, time, trigger))
+            self.record.builds.append(BuildUsage(build_name, time, trigger, version))
             self.history.save_current(self.record)
         except Exception as e:
             print(f"[Analytics] record_build_switch failed: {e}")

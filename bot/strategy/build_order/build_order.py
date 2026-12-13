@@ -44,6 +44,9 @@ addon_owner: dict[UnitTypeId, UnitTypeId] = {
 class BuildOrder(CachedClass):
     steps: List[BuildOrderStep]
     name: BuildOrderName
+    # "major.minor", recorded with each game. Bump the minor for a tweak, the major for a rework :
+    # the build selector ignores games played with another major, so a reworked build is re-explored
+    version: str = "1.0"
     swap_plans: List[SwapPlan]
     production_queues: List[ProductionQueue]
     equivalences: dict[UnitTypeId, List[UnitTypeId]] = {

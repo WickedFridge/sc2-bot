@@ -22,6 +22,8 @@ class Decision:
     previous_build: str | None = None
     # what made us switch: a Situation name. None for the opening, and for switches recorded before triggers existed
     trigger: str | None = None
+    # version of the build when it was played ("major.minor")
+    version: str = "0.0"
 
     @property
     def is_opening(self) -> bool:
@@ -39,7 +41,7 @@ def match_decisions(match: MatchRecord) -> List[Decision]:
     decisions: List[Decision] = []
     previous_build: str | None = None
     for build in match.builds:
-        decisions.append(Decision(match, build.name, build.start_time, previous_build, build.trigger))
+        decisions.append(Decision(match, build.name, build.start_time, previous_build, build.trigger, build.version))
         previous_build = build.name
     return decisions
 

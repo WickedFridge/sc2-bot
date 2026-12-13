@@ -22,9 +22,11 @@ class BuildUsage:
     start_time: float = 0.0
     # why we switched to this build: a Situation name, TRIGGER_DEBUG, or None for the opening (and unknown for old matches)
     trigger: str | None = None
+    # version of the build when it was played ("major.minor"), "0.0" for matches recorded before builds had versions
+    version: str = "0.0"
 
     def to_dict(self) -> Dict[str, Any]:
-        return {"name": self.name, "start_time": self.start_time, "trigger": self.trigger}
+        return {"name": self.name, "start_time": self.start_time, "trigger": self.trigger, "version": self.version}
 
     @staticmethod
     def from_dict(raw: Dict[str, Any]) -> BuildUsage:
@@ -33,6 +35,7 @@ class BuildUsage:
             name=str(raw.get("name", "")),
             start_time=float(raw.get("start_time", 0.0)),
             trigger=None if trigger is None else str(trigger),
+            version=str(raw.get("version", "0.0")),
         )
 
 
