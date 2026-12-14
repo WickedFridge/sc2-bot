@@ -31,7 +31,7 @@ from sc2.unit import Unit
 from sc2.units import Units
 from .utils.unit_tags import zerg_townhalls, creep
 
-VERSION: str = "16.2.3"
+VERSION: str = "16.3.0"
 
 class WickedBot(Superbot):
     NAME: str = "WickedBot"
@@ -144,7 +144,7 @@ class WickedBot(Superbot):
             # await self.client.debug_all_resources()
             # await self.client.debug_show_map()
             await self.client.debug_control_enemy()
-            # await self.client.debug_upgrade()
+            await self.client.debug_upgrade()
             # await self.client.debug_create_unit([[UnitTypeId.REAPER, 3, self.townhalls.random.position, 1]])
             # await self.client.debug_create_unit([[UnitTypeId.MARINE, 4, self.townhalls.random.position, 1]])
             # await self.client.debug_create_unit([[UnitTypeId.MEDIVAC, 1, self.townhalls.random.position, 1]])
@@ -170,6 +170,8 @@ class WickedBot(Superbot):
         # self.debug.weapon_cooldown()
         # self.debug.orders()
         # self.debug.buffs()
+        # self.debug.upgrades()
+        # self.debug.target_scores(self.combat.execute.micro)
         # self.debug.wall()
         # self.debug.height()
         # self.debug.building()
@@ -198,7 +200,7 @@ class WickedBot(Superbot):
         # self.debug.burrowed_units()
         self.debug.ghost_units()
         self.debug.anchors()
-        self.debug.bunker_mining(self.macro.bunker_mining)
+        # self.debug.bunker_mining(self.macro.bunker_mining)
         await self.combat.debug_army_orders()
         await self.combat.debug_drop_target()
         await self.combat.debug_formations()
@@ -269,7 +271,7 @@ class WickedBot(Superbot):
         self.scouting.detect_enemy_workers()
         self.scouting.detect_enemy_buildings()
         await self.scouting.detect_enemy_upgrades()
-        await self.strategy.update_situation()
+        # await self.strategy.update_situation()
         self.analytics.record_situation()
         await self.macro.update_threat_level()
         self.composition_manager.update_composition()
@@ -311,7 +313,7 @@ class WickedBot(Superbot):
         await self.combat.execute_orders()
         profiler.mark('combat.execute_orders')
         await self.combat.bunker_micro.handle_bunkers()
-        await self.combat.micro_planetary_fortresses()
+        await self.combat.planetary_micro.handle_planetary_fortresses()
         profiler.mark('combat.misc')
 
         

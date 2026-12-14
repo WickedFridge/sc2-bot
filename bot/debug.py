@@ -1,9 +1,10 @@
 import math
-from typing import List, Optional, Set
+from typing import List, Optional, Set, TYPE_CHECKING
 
 import numpy as np
 from bot.analytics.match_record import TRIGGER_DEBUG
 from bot.army_composition.composition import Composition
+from bot.combat.target_scoring import compute_shot
 from bot.macro.bunker_mining import BunkerLock, BunkerMining, MiningStatus
 from bot.macro.expansion_manager import Expansions
 from bot.scouting.ghost_units.ghost_units import GhostUnits
@@ -29,11 +30,16 @@ from bot.utils.defend_worker_rush import wall_is_up
 from bot.utils.point2_functions.utils import center, evaluate_path_debug, grid_offsets, sample_tile_path
 from bot.utils.unit_functions import calculate_bunker_range, find_by_tag, is_being_constructed, scv_build_progress
 from sc2.game_state import EffectData
+from sc2.ids.buff_id import BuffId
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.ids.upgrade_id import UpgradeId
 from sc2.position import Point2, Point3
 from sc2.unit import Unit, UnitOrder
 from sc2.units import Units
+
+if TYPE_CHECKING:
+    from bot.combat.micro import Micro
+    from bot.combat.micro_units.micro_unit import MicroUnit
 
 
 class Debug:
@@ -218,10 +224,58 @@ class Debug:
         self.draw_text_on_screen(f"Wall : {wall_status}", Point2((0.5, 0.01)))
     
     def buffs(self):
+        """Buffs and buff timer (remaining / max frames) of the selected units and of every enemy unit with a buff"""
         selected_units: Units = self.bot.units.selected + self.bot.structures.selected + self.bot.enemy_units.selected
-        for unit in selected_units:
+        buffed_enemies: Units = self.bot.enemy_units.filter(lambda enemy: len(enemy.buffs) >= 1)
+        for unit in selected_units + buffed_enemies.tags_not_in(selected_units.tags):
             buffs: List[str] = [str(buff) for buff in unit.buffs]
-            self.draw_text_on_world(unit.position, f'{unit.name} {buffs}')
+            self.draw_text_on_world(
+                unit.position.offset(Point2((0, -0.8))),
+                f'{unit.name} {buffs} timer {unit.buff_duration_remain}/{unit.buff_duration_max}',
+                YELLOW,
+                font_size=12,
+            )
+
+    def upgrades(self):
+        """Attack / armor / shield upgrade levels of the selected units (ours and the enemy's)"""
+        selected_units: Units = (
+            self.bot.units.selected
+            + self.bot.structures.selected
+            + self.bot.enemy_units.selected
+            + self.bot.enemy_structures.selected
+        )
+        for unit in selected_units:
+            self.draw_text_on_world(
+                unit.position,
+                f'{unit.name} attack: {unit.attack_upgrade_level}, armor: {unit.armor_upgrade_level}, shield: {unit.shield_upgrade_level}',
+            )
+
+    def target_scores(self, micro: 'Micro'):
+        """
+        For each selected unit: how it scores every enemy in range (see bot/combat/target_scoring.py),
+        and a red line towards the target pick_best_target chooses
+        """
+        for unit in self.bot.units.selected:
+            handler: Optional['MicroUnit'] = micro.handlers.get(unit.type_id)
+            if (handler is None):
+                continue
+            enemies: Units = handler.get_enemy_units_in_range(unit)
+            if (enemies.amount == 0):
+                continue
+            for enemy in enemies:
+                effective_damage, killed = compute_shot(
+                    handler.damage_vs_target(unit, enemy),
+                    enemy.health + enemy.shield,
+                    enemy.has_buff(BuffId.PROTECTIVEBARRIER),
+                )
+                tier, is_sniped, negative_value, *_ = handler.target_score(enemy, unit, handler.filter_bonus_damage)
+                text: str = f'{effective_damage:.0f} dmg{" KILL" if killed else ""} | value {-negative_value:.2f} | {tier.name}'
+                if (is_sniped):
+                    text += ' | SNIPED'
+                self.draw_text_on_world(enemy.position, text, font_size=12)
+            best_target: Unit = handler.pick_best_target(enemies, unit)
+            self.draw_line_world(unit.position, best_target.position, RED)
+            self.draw_box_on_world(best_target.position, 0.5, RED)
 
     def height(self):
         selected_units: Units = self.bot.units.selected + self.bot.structures.selected + self.bot.enemy_units.selected
@@ -627,6 +681,21 @@ class Debug:
             return
         await self._create_units(amount, unit_type, player)
 
+    async def set_enemy_life(self, message: str):
+        """'hp <value>': sets the life of the enemy units around the camera (capped to their max life)"""
+        RADIUS: float = 10
+        parts: List[str] = message.split(" ")
+        try:
+            value: float = float(parts[1])
+        except (IndexError, ValueError):
+            print('Usage: hp <value>')
+            return
+        camera = self.bot.state.observation_raw.player.camera
+        enemies: Units = self.bot.enemy_units.closer_than(RADIUS, Point2((camera.x, camera.y)))
+        for enemy in enemies:
+            # life can't be set to 0 (use debug_kill_unit) nor above the max
+            await self.bot.client.debug_set_unit_value(enemy, 2, max(1, min(value, enemy.health_max)))
+
     async def switch_build_order(self, message: str):
         parts = message.split(" ", 1)  # split into at most 2 parts
         build: str = parts[1]
@@ -683,6 +752,11 @@ class Debug:
             await self.switch_build_order(message)
             return
         
+        if (message.startswith("hp")):
+            print(f'Setting enemy life')
+            await self.set_enemy_life(message)
+            return
+
         if (message[0].isdigit()):
             print(f'Spawning test units')
             await self.spawn_test_units(message)

@@ -75,7 +75,8 @@ class BunkerMicro:
         elif (UnitTypeId.GHOST in passengers_types):
             bonus_damage_filter = lambda enemy_unit: enemy_unit.is_light
 
-        return self.targeting.pick_best_target(targets, bonus_damage_filter)
+        # no attacker: the damage of a bunker depends on its passengers, sc2 can't compute it
+        return self.targeting.pick_best_target(targets, bonus_damage_filter=bonus_damage_filter)
         
     
     async def handle_bunkers(self):

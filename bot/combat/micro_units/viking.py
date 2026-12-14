@@ -29,7 +29,7 @@ class MicroViking(MicroUnit):
         if (viking.weapon_cooldown <= self.WEAPON_READY_THRESHOLD):
             enemy_in_range: Units = self.get_enemy_units_in_range(viking)
             if (enemy_in_range.amount >= 1):
-                target: Unit = self.pick_best_target(enemy_in_range)
+                target: Unit = self.pick_best_target(enemy_in_range, viking)
                 viking.attack(target)
             elif (potential_targets.amount >= 1):
                 viking.attack(potential_targets.closest_to(viking))
@@ -75,7 +75,7 @@ class MicroViking(MicroUnit):
         # find a target if our weapon isn't on cooldown
         enemy_in_range: Units = self.get_enemy_units_in_range(viking)
         if (enemy_in_range.amount >= 1):
-            target: Unit = self.pick_best_target(enemy_in_range)
+            target: Unit = self.pick_best_target(enemy_in_range, viking)
             viking.attack(target)
         else:
             await super().retreat(viking, local_units)

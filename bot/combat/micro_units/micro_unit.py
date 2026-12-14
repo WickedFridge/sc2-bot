@@ -10,6 +10,7 @@ from bot.scouting.ghost_units.ghost_units import GhostUnit, GhostUnits
 from bot.utils.army import Army
 from bot.utils.point2_functions.utils import center, closest_point
 from sc2.cache import CachedClass, custom_cache_once_per_frame
+from sc2.constants import TARGET_AIR, TARGET_BOTH, TARGET_GROUND
 from sc2.ids.buff_id import BuffId
 from sc2.ids.effect_id import EffectId
 from sc2.ids.unit_typeid import UnitTypeId
@@ -17,7 +18,8 @@ from sc2.position import Point2
 from sc2.unit import Unit
 from sc2.units import Units
 from bot.utils.unit_functions import calculate_bunker_range
-from bot.utils.unit_supply import weighted_units_supply
+from bot.combat.target_scoring import compute_shot, shot_value, target_sort_key, target_tier
+from bot.utils.unit_supply import get_unit_supply, weighted_units_supply
 from bot.utils.unit_tags import dont_attack, menacing, menacing_air, tower_types, creep, building_priorities, priority_targets, untargetable, worker_types
 
 if TYPE_CHECKING:
@@ -37,6 +39,11 @@ class MicroUnit(CachedClass):
     GHOST_CHASE_RANGE: float = 20
     # Ground units further than this from any valid anchor zone aren't held back by it
     ANCHOR_SEARCH_DISTANCE: float = 15
+    # Anti-Armor Missile: -2 armor (and shield armor)
+    SHREDDER_ARMOR_REDUCTION: int = 2
+    # damage cache shared by every MicroUnit, cleared each frame (see damage_vs_target)
+    _damage_cache: dict[tuple, float] = {}
+    _damage_cache_loop: int = -1
 
     def __init__(self, bot: Superbot):
         super().__init__(bot)
@@ -221,36 +228,110 @@ class MicroUnit(CachedClass):
         return tags
 
     def is_priority_target(self, enemy: Unit) -> bool:
+        # first focus the workers that are repairing bunkers or planetary fortresses
+        if (enemy.type_id in [UnitTypeId.SCV, UnitTypeId.MULE]):
+            # a bunker alone or a planetary alone is enough: check each structure that exists
+            THRESHOLD: float = 0.5
+            repairable_structures: Units = self.bot.enemy_structures([UnitTypeId.BUNKER, UnitTypeId.PLANETARYFORTRESS])
+            for structure in repairable_structures:
+                if (structure.distance_to(enemy) <= structure.radius + enemy.radius + THRESHOLD and enemy.is_facing(structure)):
+                    return True
         return enemy.type_id in priority_targets or enemy.tag in self.guardian_shield_sentry_tags
+
+    def damage_vs_target(self, attacker: Unit, enemy: Unit) -> float:
+        """
+        Damage of one full attack (armor included, overkill included), cached per frame:
+        it only depends on the unit types, upgrades, the enemy's current shield (shield armor) and armor buffs
+        """
+        game_loop: int = self.bot.state.game_loop
+        if (MicroUnit._damage_cache_loop != game_loop):
+            MicroUnit._damage_cache.clear()
+            MicroUnit._damage_cache_loop = game_loop
+        # sc2 only applies the Anti-Armor Missile through the TINT buff, which enemy units don't show:
+        # they only have the UISUBTRUCT (or ARMORREDUCTION) one
+        shredded_unaccounted: bool = (
+            (
+                enemy.has_buff(BuffId.RAVENSHREDDERMISSILEARMORREDUCTIONUISUBTRUCT)
+                or enemy.has_buff(BuffId.RAVENSHREDDERMISSILEARMORREDUCTION)
+            )
+            and not enemy.has_buff(BuffId.RAVENSHREDDERMISSILETINT)
+        )
+        key: tuple = (
+            attacker.type_id,
+            attacker.attack_upgrade_level,
+            enemy.type_id,
+            enemy.armor_upgrade_level,
+            enemy.shield_upgrade_level,
+            enemy.shield,
+            enemy.has_buff(BuffId.GUARDIANSHIELD),
+            enemy.has_buff(BuffId.RAVENSHREDDERMISSILETINT),
+            shredded_unaccounted,
+        )
+        if (key not in MicroUnit._damage_cache):
+            damage: float = attacker.calculate_damage_vs_target(enemy)[0]
+            if (shredded_unaccounted and damage > 0):
+                damage += self.SHREDDER_ARMOR_REDUCTION * self.attacks_per_shot(attacker, enemy)
+            MicroUnit._damage_cache[key] = damage
+        return MicroUnit._damage_cache[key]
+
+    def attacks_per_shot(self, attacker: Unit, enemy: Unit) -> int:
+        """Number of hits of the attacker's weapon that can shoot this enemy (e.g. 2 for a Thor on the ground)"""
+        target_types: Set[int] = (
+            TARGET_BOTH
+            if enemy.type_id == UnitTypeId.COLOSSUS
+            else TARGET_AIR
+            if enemy.is_flying
+            else TARGET_GROUND
+        )
+        return max((weapon.attacks for weapon in attacker._weapons if weapon.type in target_types), default=1)
+
+    def target_score(
+        self,
+        enemy: Unit,
+        attacker: Optional[Unit],
+        bonus_damage_filter: Callable[[Unit], bool],
+    ) -> tuple:
+        """Sort key of a target (lowest = best), see bot/combat/target_scoring.py"""
+        value: float = 0
+        if (attacker is not None):
+            effective_damage, killed = compute_shot(
+                self.damage_vs_target(attacker, enemy),
+                enemy.health + enemy.shield,
+                enemy.has_buff(BuffId.PROTECTIVEBARRIER),
+            )
+            value = shot_value(
+                get_unit_supply(enemy.type_id),
+                effective_damage,
+                enemy.health_max + enemy.shield_max,
+                killed,
+                max(enemy.ground_dps, enemy.air_dps),
+            )
+        return target_sort_key(
+            target_tier(self.is_priority_target(enemy), enemy.has_buff(BuffId.RAVENSCRAMBLERMISSILE)),
+            enemy.has_buff(BuffId.GHOSTSNIPEDOT),
+            value,
+            bonus_damage_filter(enemy),
+            enemy.shield,
+            enemy.health + enemy.shield,
+        )
 
     def pick_best_target(
         self,
         enemy_units_in_range: Units,
+        attacker: Optional[Unit] = None,
         bonus_damage_filter: Optional[Callable[[Unit], bool]] = None,
     ) -> Unit:
-        """bonus_damage_filter defaults to this unit's bonuses (overridden by bunkers, depending on their passengers)"""
+        """
+        attacker: the unit shooting, to score each shot (damage, kill). Without it, targets are only
+        ordered by tier, then bonus damage, shield and life.
+        bonus_damage_filter defaults to this unit's bonuses (overridden by bunkers, depending on their passengers)
+        """
         if (bonus_damage_filter is None):
             bonus_damage_filter = self.filter_bonus_damage
-        # priority targets come before bonus damage ones, so marauders focus Guardian Shield sentries too
-        enemy_priority: Units = enemy_units_in_range.filter(self.is_priority_target)
-        enemy_bonus_damage: Units = enemy_units_in_range.filter(bonus_damage_filter)
-        enemy_to_fight: Units = (
-            enemy_priority
-            if enemy_priority.amount >= 1
-            else enemy_bonus_damage
-            if enemy_bonus_damage.amount >= 1
-            else enemy_units_in_range
-        ).sorted(
-            lambda enemy_unit: (
-                not enemy_unit.has_buff(BuffId.RAVENSCRAMBLERMISSILE),              # False to come up first
-                not enemy_unit.has_buff(BuffId.RAVENSHREDDERMISSILEARMORREDUCTION), # False to come up first
-                enemy_unit.has_buff(BuffId.PROTECTIVEBARRIER),                      # True to come up last
-                enemy_unit.has_buff(BuffId.GHOSTSNIPEDOT),                          # True to come up last
-                enemy_unit.shield,
-                enemy_unit.shield + enemy_unit.health
-            )
+        return min(
+            enemy_units_in_range,
+            key=lambda enemy: self.target_score(enemy, attacker, bonus_damage_filter),
         )
-        return enemy_to_fight.first
 
     @custom_cache_once_per_frame
     def retreat_position(self) -> Point2:
@@ -290,7 +371,7 @@ class MicroUnit(CachedClass):
             target_position: Point2 = unit.position.towards(target_position, 50)
         enemy_units_in_range: Units = self.get_enemy_units_in_range(unit)
         if (unit.weapon_cooldown <= self.WEAPON_READY_THRESHOLD and enemy_units_in_range.amount >= 1):
-            target: Unit = self.pick_best_target(enemy_units_in_range)
+            target: Unit = self.pick_best_target(enemy_units_in_range, unit)
             unit.attack(target)
         else:
             tanks_around: Units = self.bot.units(UnitTypeId.SIEGETANKSIEGED).closer_than(10, unit.position)
@@ -418,13 +499,13 @@ class MicroUnit(CachedClass):
         """
         if (enemy_units.amount == 0):
             return
-        target: Unit = self.pick_best_target(enemy_units)
+        target: Unit = self.pick_best_target(enemy_units, unit)
         covered: Optional[Callable[[Point2], bool]] = self.covered_filter(unit, cover)
 
         if (unit.weapon_cooldown <= self.WEAPON_READY_THRESHOLD):
             targets_in_range: Units = enemy_units.filter(lambda enemy: unit.target_in_range(enemy))
             if (targets_in_range.amount >= 1):
-                unit.attack(self.pick_best_target(targets_in_range))
+                unit.attack(self.pick_best_target(targets_in_range, unit))
             else:
                 unit.move(self.attacking_spot(unit, target, cover, kite_back))
             return
@@ -510,7 +591,7 @@ class MicroUnit(CachedClass):
         enemy_units_in_range: Units = self.get_enemy_units_in_range(unit)
 
         if (unit.weapon_cooldown <= self.WEAPON_READY_THRESHOLD and enemy_units_in_range.amount >= 1):
-            target: Unit = self.pick_best_target(enemy_units_in_range)
+            target: Unit = self.pick_best_target(enemy_units_in_range, unit)
             unit.attack(target)
         else:
             # if no enemy units are menacing something else than the bunker
@@ -544,7 +625,7 @@ class MicroUnit(CachedClass):
                 # never order an attack on an adept shade / phased disruptor
                 targetable_enemy_units: Units = enemy_units.filter(self.is_targetable)
                 if (unit.weapon_cooldown <= self.WEAPON_READY_THRESHOLD and targetable_enemy_units.amount >= 1):
-                    target: Unit = self.pick_best_target(targetable_enemy_units)
+                    target: Unit = self.pick_best_target(targetable_enemy_units, unit)
                     unit.attack(target)
                 else:
                     safest_spot: Point2 = self.bot.map.influence_maps.safest_spot_around_unit(structure)
@@ -627,7 +708,7 @@ class MicroUnit(CachedClass):
         formation: Optional[Formation] = army.formation
         slot: Optional[Point2] = None if formation is None else formation.slots.get(unit.tag)
         if (unit.weapon_cooldown <= self.WEAPON_READY_THRESHOLD and enemy_units_in_range.amount >= 1):
-            unit.attack(enemy_units_in_range.sorted(lambda unit: (unit.health + unit.shield)).first)
+            unit.attack(self.pick_best_target(enemy_units_in_range, unit))
         elif (slot is not None):
             self.move_to_slot(unit, formation, slot)
         elif (army.leader is not None and unit.distance_to(army.leader) > 3):
@@ -680,7 +761,7 @@ class MicroUnit(CachedClass):
             attackable_enemy_units_in_range: Units = enemy_units_in_range.filter(lambda enemy: self.can_be_attacked(enemy, unit))
             # only shoot when the weapon is ready, otherwise keep running away
             if (attackable_enemy_units_in_range.amount >= 1 and unit.weapon_cooldown <= self.WEAPON_READY_THRESHOLD):
-                target: Unit = self.pick_best_target(attackable_enemy_units_in_range)
+                target: Unit = self.pick_best_target(attackable_enemy_units_in_range, unit)
                 unit.attack(target)
                 return
             # don't run away from units that can't hurt us (undetected burrowed zergling...), or we never settle next to them

@@ -1,4 +1,4 @@
-from typing import List, override
+from typing import Callable, List, override
 
 from bot.combat.micro_units.micro_unit import MicroUnit
 from bot.utils.unit_supply import get_unit_supply
@@ -14,6 +14,12 @@ class MicroThor(MicroUnit):
     bonus_against_air_light: bool = True
     WEAPON_READY_THRESHOLD: int = 8
     WEAPON_DURATION_COOLDOWN: int = 40
+
+    def thor_bonus_damage(self, thor: Unit) -> Callable[[Unit], bool]:
+        # Explosive Payload (THOR) is good against light air, High Impact Payload (THORAP) against massive air
+        if (thor.type_id == UnitTypeId.THORAP):
+            return lambda enemy: enemy.is_flying and enemy.is_massive
+        return lambda enemy: enemy.is_flying and enemy.is_light
 
     async def thor_switch_mode(self, thor: Unit):
         available_abilities = (await self.bot.get_available_abilities([thor]))[0]
@@ -37,9 +43,7 @@ class MicroThor(MicroUnit):
             
     @override
     async def fight(self, thor: Unit, local_units: Units, chase: bool = False):
-        local_enemies: Units = self.get_local_enemy_units(thor.position, only_menacing=True).sorted(
-            lambda unit: (not unit.is_massive, unit.health + unit.shield)
-        )
+        local_enemies: Units = self.get_local_enemy_units(thor.position, only_menacing=True)
         if (local_enemies.amount == 0):
             thor.move(local_units.center)
             return
@@ -58,7 +62,7 @@ class MicroThor(MicroUnit):
                 if (thor.is_attacking and thor.orders[0].target in enemy_in_range.tags):
                     # keep attacking
                     return
-                thor.attack(enemy_in_range.first)
+                thor.attack(self.pick_best_target(enemy_in_range, thor, self.thor_bonus_damage(thor)))
             else:
                 best_position: Point2 = self.bot.map.influence_maps.best_attacking_spot(thor, local_enemies.closest_to(thor), risk=0.3 * thor.health_percentage)
                 thor.move(best_position)

@@ -172,14 +172,12 @@ class MicroSiegeTank(MicroUnit):
     
     @override
     async def fight(self, tank: Unit, local_units: Units, chase: bool = False):
-        enemies_in_range: Units = self.get_enemy_units_in_range(tank).sorted(
-            lambda unit: (unit.is_armored == False, unit.health + unit.shield)
-        )
+        enemies_in_range: Units = self.get_enemy_units_in_range(tank)
         if (tank.type_id == UnitTypeId.SIEGETANKSIEGED):
             dont_attack: List[UnitTypeId] = [UnitTypeId.BROODLING]
             enemies_to_attack: Units = enemies_in_range.filter(lambda unit: unit.type_id not in dont_attack)
             if (enemies_to_attack.amount >= 1):
-                tank.attack(enemies_to_attack.first)
+                tank.attack(self.pick_best_target(enemies_to_attack, tank))
                 return
 
         enemies_close_siege_range: Units = (
@@ -195,7 +193,7 @@ class MicroSiegeTank(MicroUnit):
 
         # if we shouldn't siege but we can hit enemy, do it
         if (tank.weapon_cooldown <= 4 and enemies_in_range.amount >= 1):
-            tank.attack(enemies_in_range.first)
+            tank.attack(self.pick_best_target(enemies_in_range, tank))
             return
 
         # only follow other ground units: flyers (medivacs, ravens) follow the ground army themselves,

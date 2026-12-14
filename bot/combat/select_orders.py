@@ -1,6 +1,7 @@
 import math
 from typing import List, Optional, Set
 from bot.combat.bunker_micro import BunkerMicro
+from bot.combat.planetary_micro import PlanetaryMicro
 from bot.combat.micro_units.scouting_unit import HARASS_MAX_WORKER_DANGER, tower_ground_danger
 from bot.macro.expansion import Expansion
 from bot.macro.expansion_manager import Expansions
@@ -39,6 +40,7 @@ class SelectOrders:
     execute: Execute
     armies: List[Army] = []
     bunker_micro: BunkerMicro
+    planetary_micro: PlanetaryMicro
     DEFENSE_RANGE_LIMIT: int = 40
     # Large enough to include ranged units (Carriers, Tempests, Tanks) hitting a building from max range
     BUILDING_THREAT_RADIUS: int = 14
@@ -49,7 +51,8 @@ class SelectOrders:
         self.bot = bot
         self.execute = Execute(bot)
         self.bunker_micro = BunkerMicro(bot)
-    
+        self.planetary_micro = PlanetaryMicro(bot)
+
     @property
     def army_supply(self) -> float:
         result: float = 0
@@ -772,16 +775,6 @@ class SelectOrders:
                 case Orders.SCOUT:
                     await self.execute.scout(army)
     
-    
-    async def micro_planetary_fortresses(self):
-        for pf in self.bot.structures(UnitTypeId.PLANETARYFORTRESS):
-            enemy_units_in_range: Units = (self.bot.enemy_units + self.bot.enemy_structures).filter(
-                lambda unit: pf.target_in_range(unit)
-            )
-            if (enemy_units_in_range.amount >= 1 and pf.weapon_cooldown <= WEAPON_READY_THRESHOLD):
-                enemy_units_in_range.sort(key = lambda unit: unit.health + unit.shield)
-                pf.attack(enemy_units_in_range.first)
-
     
     async def debug_army_orders(self):
         color: tuple = WHITE
