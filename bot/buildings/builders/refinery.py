@@ -43,7 +43,7 @@ class Refinery(Building):
         ).amount
         refinery_amount: int = self.amount - depleted_refineries
 
-        max_refineries: int = 10
+        max_refineries: int = 11
         
         
         match(refinery_amount):

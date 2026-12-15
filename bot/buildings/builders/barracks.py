@@ -88,11 +88,14 @@ class Barracks(Building):
     @property
     @override
     def custom_conditions(self) -> bool:
+        idle_barracks_amount: int = self.bot.structures(UnitTypeId.BARRACKS).idle.amount
         townhall_amount: int = self.bot.townhalls.ready.amount
         factory_amount: int = self.bot.structures([UnitTypeId.FACTORY, UnitTypeId.FACTORYFLYING]).amount
         starport_amount: int = self.bot.structures([UnitTypeId.STARPORT, UnitTypeId.STARPORTFLYING]).amount
-        idle_barracks_amount: int = self.bot.structures(UnitTypeId.BARRACKS).idle.amount
 
+        if (idle_barracks_amount > 1):
+            return False
+        
         if (self.bot.build_order.build.is_completed):
             return (
                 townhall_amount >= 1
@@ -101,7 +104,7 @@ class Barracks(Building):
             )    
 
         return (
-            townhall_amount >= 1 and idle_barracks_amount <= 1
+            townhall_amount >= 1
         )
     
     @property

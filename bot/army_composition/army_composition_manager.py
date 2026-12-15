@@ -77,7 +77,7 @@ class ArmyCompositionManager(CachedClass):
             UnitTypeId.LIBERATOR: 0.8,
             UnitTypeId.LIBERATORAG: 0.8,
             UnitTypeId.BATTLECRUISER: 3,
-            UnitTypeId.TEMPEST: 2,
+            UnitTypeId.TEMPEST: 2.5,
             UnitTypeId.OBSERVER: 0,
             UnitTypeId.BROODLORD: 3,
             UnitTypeId.MOTHERSHIP: 3.5,

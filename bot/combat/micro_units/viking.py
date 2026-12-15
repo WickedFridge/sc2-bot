@@ -41,6 +41,7 @@ class MicroViking(MicroUnit):
                     self.move_to_vision_spot(viking, local_units)
 
         # if we can't shoot either disengage or keep attacking
+        # TODO: don't use safety disengage when engaging Tempests, we should chase even if it's risky
         elif (not self.safety_disengage(viking)):
             threats: Units = self.enemies_threatening_air_in_range(viking, safety_distance=2, range_override=20)
             if (

@@ -84,6 +84,14 @@ class Expansion(CachedClass):
         return not any(low < relative_angle(mineral) < high for mineral in minerals)
 
     @cached_property
+    def min_defenders(self) -> int:
+        return (
+            self.MIN_DEFENDERS
+            if self.bot.already_pending_upgrade(UpgradeId.STIMPACK)
+            else 1
+        )
+    
+    @cached_property
     def is_main(self) -> bool:
         return self.position == self.bot.start_location
     
@@ -410,7 +418,7 @@ class Expansion(CachedClass):
             return True
         passengers: int = len(structure.passengers) if structure is not None else 0
         defenders: Units = self.defenders if unit is None else self.defenders.tags_not_in({unit.tag})
-        return defenders.amount + passengers >= self.MIN_DEFENDERS
+        return defenders.amount + passengers >= self.min_defenders
 
     @custom_cache_once_per_frame
     def needs_defense(self) -> bool:

@@ -24,12 +24,12 @@ from sc2.ids.upgrade_id import UpgradeId
 
 class ThreeCC5RaxPlus1(MacroBuild):
     name: BuildOrderName = BuildOrderName.THREECC_5RAX_PLUS_1
-
+    version: str = "2.0"
+    
     @override
     def _modify_composition(self, composition: Composition) -> bool:
         if (self.bot.already_pending_upgrade(UpgradeId.SHIELDWALL) > 0):
-            composition.add(UnitTypeId.MARAUDER, 10)
-            return True
+            composition.lock(UnitTypeId.MARAUDER, 10)
         return False
 
     @override
@@ -66,6 +66,7 @@ class ThreeCC5RaxPlus1(MacroBuild):
             BuildOrderStep(bot, self, 'concussive', UpgradeId.PUNISHERGRENADES, requirements=[(UnitTypeId.BARRACKSTECHLAB, 3, True)]),
             BuildOrderStep(bot, self, 'facto', UnitTypeId.FACTORY, upgrades_required=[UpgradeId.PUNISHERGRENADES]),
             BuildOrderStep(bot, self, '+1 def', UpgradeId.TERRANINFANTRYARMORSLEVEL1, upgrades_required=[UpgradeId.TERRANINFANTRYWEAPONSLEVEL1]),
+            BuildOrderStep(bot, self, 'reactor #2', UnitTypeId.BARRACKSREACTOR, target_count=2, requirements=[(UnitTypeId.FACTORY, 1, False)], upgrades_required=[UpgradeId.TERRANINFANTRYARMORSLEVEL1]),
             BuildOrderStep(bot, self, 'starport', UnitTypeId.STARPORT),
             BuildOrderStep(bot, self, 'Reactor #2 (from facto)', UnitTypeId.FACTORYREACTOR, target_count=2, requirements=[(UnitTypeId.STARPORT, 1, False)]),
         ]
