@@ -382,8 +382,18 @@ class BuildOrder(CachedClass):
                 plan.recipient_type,
                 UnitTypeId.REACTOR if (desired_group == reactors) else UnitTypeId.TECHLAB,
                 # the donor would otherwise lift as soon as the recipient is placed,
-                # and stop producing until its construction is over
-                condition=partial(self._has_ready_recipient, plan.recipient_type),
+                # and stop producing until its construction is over.
+                # A recipient carrying an addon is already ready: keep the declared condition.
+                condition=(
+                    plan.condition if (plan.recipient_addon is not None)
+                    else partial(self._has_ready_recipient, plan.recipient_type)
+                ),
+                # recipient_addon is stored as the specific type (e.g. BARRACKSREACTOR): pass its family
+                recipient_addon=(
+                    None if (plan.recipient_addon is None)
+                    else UnitTypeId.REACTOR if (plan.recipient_addon in reactors)
+                    else UnitTypeId.TECHLAB
+                ),
             )
 
         self.swap_plans = plans_to_prepend + self.swap_plans

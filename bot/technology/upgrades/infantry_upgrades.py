@@ -21,7 +21,6 @@ class InfantryUpgrades(Upgrade):
 class InfantryAttackLevel1(InfantryUpgrades):
     upgrade = UpgradeId.TERRANINFANTRYWEAPONSLEVEL1
     ability = AbilityId.ENGINEERINGBAYRESEARCH_TERRANINFANTRYWEAPONSLEVEL1
-    requirements_ups = [UpgradeId.STIMPACK]
     name = "Infantry +1 Attack"
 
 class InfantryAttackLevel2(InfantryUpgrades):
@@ -47,7 +46,6 @@ class InfantryAttackLevel3(InfantryUpgrades):
 class InfantryArmorLevel1(InfantryUpgrades):
     upgrade = UpgradeId.TERRANINFANTRYARMORSLEVEL1
     ability = AbilityId.ENGINEERINGBAYRESEARCH_TERRANINFANTRYARMORLEVEL1
-    requirements_ups = [UpgradeId.STIMPACK]
     name = "Infantry +1 Armor"
 
 class InfantryArmorLevel2(InfantryUpgrades):

@@ -95,7 +95,7 @@ class Refinery(Building):
     
     @property
     def target_geyser(self) -> Unit | None:
-        sorted_expansions: Expansions = self.bot.expansions.taken.sorted(
+        sorted_expansions: Expansions = self.bot.expansions.taken.ready.sorted(
             lambda expansion: expansion.can_bunker_mine, reverse=True
         )
         for expansion in sorted_expansions:

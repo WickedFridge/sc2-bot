@@ -40,6 +40,7 @@ class SwapPlan(ABC):
         recipient_type: UnitTypeId,
         desired_addon_type: UnitTypeId,
         condition: Optional[callable[[], bool]] = None,
+        recipient_addon: Optional[UnitTypeId] = None,
     ) -> None:
         self.bot: BotAI = bot
 
@@ -49,6 +50,11 @@ class SwapPlan(ABC):
         self.recipient_type: UnitTypeId = recipient_type
         self.recipient_flying_type: UnitTypeId = self.flying_correspondances.get(recipient_type)
         self.desired_addon_type: UnitTypeId = get_addon_id(desired_addon_type, donor_type)
+        # Addon (TECHLAB / REACTOR) the recipient must carry and leave behind to take the
+        # desired one. None means the recipient must have no addon.
+        self.recipient_addon: Optional[UnitTypeId] = (
+            get_addon_id(recipient_addon, recipient_type) if (recipient_addon is not None) else None
+        )
 
         # Runtime state — set via commit(), cleared via reset()
         self.donor_tag: Optional[int] = None
@@ -67,7 +73,8 @@ class SwapPlan(ABC):
 
     @property
     def name(self) -> str:
-        return f'{self.desired_addon_type.name} ({self.donor_type.name} -> {self.recipient_type.name})'
+        recipient_suffix: str = f' w/ {self.recipient_addon.name}' if (self.recipient_addon is not None) else ''
+        return f'{self.desired_addon_type.name} ({self.donor_type.name} -> {self.recipient_type.name}{recipient_suffix})'
 
     def __repr__(self) -> str:
         return (
@@ -197,7 +204,21 @@ class SwapPlan(ABC):
         Search for an eligible recipient: a grounded recipient_type building
         with no addon (nor one being started), not already managed by another swap.
         Prefers completed buildings, then the most advanced construction.
+
+        With recipient_addon set, the recipient must instead carry a completed
+        addon of that type, which it leaves behind when lifting.
         """
+        if (self.recipient_addon is not None):
+            candidates_with_addon: Units = self.bot.structures(self.recipient_type).filter(
+                lambda b: (
+                    b.tag not in busy_tags
+                    and b.is_ready
+                    and not b.is_flying
+                    and self._recipient_addon_matches(b)
+                )
+            )
+            return candidates_with_addon.first if candidates_with_addon else None
+
         candidates: Units = self.bot.structures(self.recipient_type).filter(
             lambda b: (
                 b.tag not in busy_tags
@@ -210,6 +231,18 @@ class SwapPlan(ABC):
         if (not candidates):
             return None
         return max(candidates, key=lambda b: b.build_progress)
+
+    def can_lift_as_recipient(self, building: Unit) -> bool:
+        """
+        True if the committed recipient can still lift for the swap: it must carry
+        exactly the expected addon (none, or recipient_addon) and not be building one,
+        otherwise lifting would abandon an addon the swap doesn't plan to leave.
+        """
+        if (self.is_building_addon(building)):
+            return False
+        if (self.recipient_addon is None):
+            return not building.has_add_on
+        return self._recipient_addon_matches(building)
 
     def has_addon_in_slot(self, building: Unit) -> bool:
         """
@@ -256,3 +289,10 @@ class SwapPlan(ABC):
         if (attached is None):
             return False
         return attached.type_id == self.desired_addon_type
+
+    def _recipient_addon_matches(self, building: Unit) -> bool:
+        """True if the building has a completed attached addon of recipient_addon type."""
+        if (self.recipient_addon is None or not building.has_add_on):
+            return False
+        attached: Optional[Unit] = self.bot.structures.find_by_tag(building.add_on_tag)
+        return attached is not None and attached.is_ready and attached.type_id == self.recipient_addon

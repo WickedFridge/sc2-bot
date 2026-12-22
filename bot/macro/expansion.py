@@ -87,7 +87,7 @@ class Expansion(CachedClass):
     def min_defenders(self) -> int:
         return (
             self.MIN_DEFENDERS
-            if self.bot.already_pending_upgrade(UpgradeId.STIMPACK)
+            if self.bot.already_pending_upgrade(UpgradeId.STIMPACK) == 1
             else 1
         )
     
