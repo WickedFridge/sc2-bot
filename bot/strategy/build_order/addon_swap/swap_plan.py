@@ -29,6 +29,10 @@ class SwapPlan(ABC):
         UnitTypeId.FACTORY: UnitTypeId.FACTORYFLYING,
         UnitTypeId.STARPORT: UnitTypeId.STARPORTFLYING,
     }
+    # minimum progress of a building's current production for it to be picked by a swap:
+    # once picked, both buildings stop producing until the lift, so the other one would
+    # sit idle for the whole remaining time of a long unit
+    MIN_PRODUCTION_PROGRESS: float = 0.5
     donor_flying_type: UnitTypeId
     recipient_flying_type: UnitTypeId
     desired_addon_type: UnitTypeId
@@ -178,6 +182,7 @@ class SwapPlan(ABC):
             lambda b: (
                 b.tag not in busy_tags
                 and self._addon_attached_matches(b)
+                and self.production_advanced_enough(b)
             )
         )
         if (candidates):
@@ -192,6 +197,7 @@ class SwapPlan(ABC):
                 lambda b: (
                     b.tag not in busy_tags
                     and b.position.distance_to(pending_addon.add_on_land_position) < 1
+                    and self.production_advanced_enough(b)
                 )
             )
             if (owner_candidates):
@@ -215,6 +221,7 @@ class SwapPlan(ABC):
                     and b.is_ready
                     and not b.is_flying
                     and self._recipient_addon_matches(b)
+                    and self.production_advanced_enough(b)
                 )
             )
             return candidates_with_addon.first if candidates_with_addon else None
@@ -226,6 +233,7 @@ class SwapPlan(ABC):
                 and not self.is_building_addon(b)
                 and not b.is_flying
                 and not self.has_addon_in_slot(b)
+                and self.production_advanced_enough(b)
             )
         )
         if (not candidates):
@@ -251,6 +259,19 @@ class SwapPlan(ABC):
         False until then: picking it as recipient would detach it from that addon.
         """
         return self.bot.structures(add_ons).closer_than(1, building.add_on_position).amount > 0
+
+    @classmethod
+    def production_advanced_enough(cls, building: Unit) -> bool:
+        """
+        True if every production order of the building (both slots with a reactor,
+        including one queued behind) is at least MIN_PRODUCTION_PROGRESS done.
+        Addon construction orders are ignored: a donor building its addon stays eligible.
+        """
+        return all(
+            order.progress >= cls.MIN_PRODUCTION_PROGRESS
+            for order in building.orders
+            if order.ability.id not in ADDON_BUILD_ABILITIES
+        )
 
     @staticmethod
     def is_building_addon(building: Unit) -> bool:

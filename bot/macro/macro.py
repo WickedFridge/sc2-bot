@@ -242,6 +242,16 @@ class Macro:
                     most_saturated_mineral_surplus = mineral_deficit
                     most_saturated_mineral_expansion = expansion
 
+        # An over-saturated base next to an under-saturated one, with a gap big enough that moving
+        # one worker (-1 / +1, so the gap shrinks by 2) can't flip the imbalance the other way
+        has_mineral_imbalance: bool = (
+            most_saturated_mineral_expansion is not None
+            and most_saturated_mineral_expansion is not least_saturated_mineral_expansion
+            and most_saturated_mineral_surplus > 0
+            and least_saturated_mineral_deficit < 0
+            and most_saturated_mineral_surplus - least_saturated_mineral_deficit > 2
+        )
+
         if (least_saturated_mineral_expansion is None or least_saturated_mineral_expansion.mineral_fields.amount == 0):
             return
 
@@ -434,13 +444,8 @@ class Macro:
                     if (worker_to_redirect is not None):
                         worker_to_redirect.gather(mineral_destination.mineral_fields.random)
 
-        # Mineral rebalancing between bases — one move per call, only when imbalance exceeds ±2
-        if (
-            most_saturated_mineral_surplus > 2
-            and least_saturated_mineral_deficit < -2
-            and most_saturated_mineral_expansion is not least_saturated_mineral_expansion
-            and least_saturated_mineral_expansion.mineral_fields.amount >= 1
-        ):
+        # Mineral rebalancing between bases — one move per call
+        if (has_mineral_imbalance and least_saturated_mineral_expansion.mineral_fields.amount >= 1):
             free_workers_for_rebalance: Units = most_saturated_mineral_expansion.mineral_workers.filter(
                 lambda worker: not worker.is_carrying_minerals
             )
