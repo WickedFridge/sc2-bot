@@ -31,7 +31,7 @@ from sc2.unit import Unit
 from sc2.units import Units
 from .utils.unit_tags import zerg_townhalls, creep
 
-VERSION: str = "16.4.0"
+VERSION: str = "16.4.1"
 
 class WickedBot(Superbot):
     NAME: str = "WickedBot"
@@ -271,7 +271,7 @@ class WickedBot(Superbot):
         self.scouting.detect_enemy_workers()
         self.scouting.detect_enemy_buildings()
         await self.scouting.detect_enemy_upgrades()
-        # await self.strategy.update_situation()
+        await self.strategy.update_situation()
         self.analytics.record_situation()
         await self.macro.update_threat_level()
         self.composition_manager.update_composition()
