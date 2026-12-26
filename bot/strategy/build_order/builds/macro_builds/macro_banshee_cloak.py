@@ -25,7 +25,9 @@ from bot.utils.unit_tags import techlabs
 
 class BansheeCloak3CC(MacroBuild):
     name: BuildOrderName = BuildOrderName.BANSHEE_CLOAK_3CC
-
+    priority_units: List[UnitTypeId] = [UnitTypeId.BANSHEE]
+    version: str = "1.1"
+    
     @property
     @override
     def buildings_cut(self) -> List[UnitTypeId]:
@@ -108,6 +110,8 @@ class BansheeCloak3CC(MacroBuild):
                 condition=lambda: (
                     self.bot.structures(UnitTypeId.BARRACKS).amount >= 2
                     and self.bot.already_pending_upgrade(UpgradeId.BANSHEECLOAK) > 0
+                    and self.bot.units_produced(UnitTypeId.CYCLONE) >= 1
+                    and self.bot.units_produced(UnitTypeId.SIEGETANK) >= 1
                     and self.bot.composition_manager.should_train(UnitTypeId.CYCLONE) == False
                     and self.bot.composition_manager.should_train(UnitTypeId.SIEGETANK) == False
                 ),

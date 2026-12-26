@@ -234,7 +234,20 @@ class InfluenceMapManager:
         _, _, masked_values = self.read(pos, radius, air, include_danger=True, include_effects=True)
 
         return masked_values.mean()
-    
+
+    def max_danger_around(self, pos: Point2 | Unit, radius: float = 5, air: bool = False) -> float:
+        """Highest raw enemy danger (no terrain penalty, effects or creep) on the tiles around pos."""
+        _, _, masked_values = self.read(
+            pos, radius, air,
+            include_danger=True,
+            include_terrain_penalty=False,
+            include_effects=False,
+            include_creep=False,
+        )
+        if (masked_values.count() == 0):
+            return 0
+        return float(masked_values.max())
+
     def most_dangerous_point(self, pos: Point2 | Unit, radius: int = 5, air: bool = False):
         x1, y1, masked_values = self.read(pos, radius, air, include_danger=True, include_effects=True)
         

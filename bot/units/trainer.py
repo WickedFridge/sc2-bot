@@ -2,6 +2,7 @@ from collections.abc import Callable
 from typing import Awaitable, Dict, List
 from bot.combat.select_orders import SelectOrders
 from bot.macro.resources import Resources
+from bot.strategy.build_order.build_order import BuildOrder
 from bot.superbot import Superbot
 from bot.units.banshee import Banshee
 from bot.units.cyclone import Cyclone
@@ -79,11 +80,21 @@ class Trainer:
     
     @property
     def ordered_unit_types(self) -> List[UnitTypeId]:
+        """
+        The build order's `priority_units` first (while it isn't completed), in its order,
+        then the other units by composition priority.
+        """
+        build: BuildOrder = self.bot.build_order.build
+        forced: List[UnitTypeId] = [] if build.is_completed else [
+            unit_type for unit_type in build.priority_units
+            if unit_type in self.army_trainers
+        ]
         # stable sort: ties (and units out of the composition, at inf) keep the army_trainers order
-        return sorted(
-            self.army_trainers.keys(),
+        others: List[UnitTypeId] = sorted(
+            (unit_type for unit_type in self.army_trainers.keys() if unit_type not in forced),
             key=self.bot.composition_manager.training_priority,
         )
+        return forced + others
 
     def trainer_for(self, unit_type: UnitTypeId) -> Callable[[Resources], Awaitable[Resources]]:
         """Map each UnitTypeId to its corresponding train() function."""

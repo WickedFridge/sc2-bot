@@ -5,6 +5,7 @@ from bot.macro.expansion import Expansion
 from bot.macro.expansion_manager import Expansions
 from bot.strategy.build_order.bo_names import BuildOrderName
 from bot.utils.matchup import Matchup
+from sc2.cache import custom_cache_once_per_frame
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
@@ -51,17 +52,40 @@ class CommandCenter(Building):
                 return (
                     townhall_amount <= base_count + 3 and
                     self.pending_amount < self.max_pending
+                    # no calm spot: don't build (and don't book the money)
+                    and self.late_game_position is not None
                 )
+
+    @custom_cache_once_per_frame
+    def late_game_position(self) -> Optional[Point2]:
+        """
+        Spot for an extra CC (3+ townhalls), next to a safe and calm base, then flown to its slot.
+        Computed once per frame so the conditions and the placement agree. None if no base is calm.
+        """
+        cc_position: Point2 = self.bot.expansions.next.position
+        # a high HP PF counts as safe even while attacked: calm rules those out with the danger map
+        calm_expansions: Expansions = self.bot.expansions.taken.safe.calm
+        are_bases_saturated: bool = self.bot.expansions.taken.are_saturated
+
+        if (calm_expansions.amount > 1):
+            if (are_bases_saturated):
+                return calm_expansions.closest_to(cc_position).position.towards(cc_position, random.randrange(2, 5))
+            min_range: int = 0 if self.bot.townhalls.amount < 4 else 1
+            return calm_expansions.sorted(
+                lambda expansion: self.bot.townhalls.closer_than(15, expansion.position).amount
+            )[random.randrange(min_range, min(2, calm_expansions.amount))].position.towards_with_random_angle(cc_position, random.randrange(2, 5))
+        main: Expansion = self.bot.expansions.main
+        if (main.is_calm):
+            return main.position
+        return None
 
     @property
     @override
-    def position(self) -> Point2:
+    def position(self) -> Optional[Point2]:
         townhall_amount: int = self.bot.townhalls.amount
         cc_position: Point2 = self.bot.expansions.next.position
         next_expansion: Expansion = self.bot.expansions.next
         near_cc_position: Point2 = self.bot.expansions.main.position.towards_with_random_angle(cc_position, random.randrange(2, 5))
-        safe_expansions: Expansions = self.bot.expansions.taken.safe
-        are_bases_saturated: bool = self.bot.expansions.taken.are_saturated
 
         match (townhall_amount):
             case 0:
@@ -76,14 +100,7 @@ class CommandCenter(Building):
             case 2:
                 return near_cc_position
             case _:
-                if (safe_expansions.amount > 1):
-                    if (are_bases_saturated):
-                        return safe_expansions.closest_to(cc_position).position.towards(cc_position, random.randrange(2, 5))
-                    min_range: int = 0 if townhall_amount < 4 else 1
-                    return safe_expansions.sorted(
-                        lambda expansion: self.bot.townhalls.closer_than(15, expansion.position).amount
-                    )[random.randrange(min_range, min(2, safe_expansions.amount))].position.towards_with_random_angle(cc_position, random.randrange(2, 5))
-                return self.bot.expansions.main.position
+                return self.late_game_position
     
     async def move_worker_expand(self):
         # move SCV for first expand

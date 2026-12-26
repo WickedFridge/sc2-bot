@@ -73,6 +73,9 @@ class BuildOrder(CachedClass):
     is_defensive_response: bool = False
     default_defensive_response: Optional[BuildOrder] = None
     defensive_responses: dict[Situation, BuildOrder | None] = {}
+    # Army units trained before the others (in this order) while the build order isn't completed,
+    # whatever their composition priority. The others keep following the composition priority.
+    priority_units: List[UnitTypeId] = []
 
     def __init__(self, bot: Superbot):
         super().__init__(bot)

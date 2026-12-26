@@ -44,6 +44,9 @@ class Expansion(CachedClass):
     STRUCTURE_GARRISON_RADIUS: float = 6
     # Units closer than this to the base are considered on site
     PRESENCE_RADIUS: float = 15
+    # A base is calm when the enemy danger stays below this within CALM_RADIUS (covers a CC built 2-5 tiles away)
+    MAX_CALM_DANGER: float = 5
+    CALM_RADIUS: float = 8
     last_scouted: float = 0
     _potentially_enemy: bool = False
     _unscouted_candidates: Optional[List[Point2]] = None
@@ -83,7 +86,7 @@ class Expansion(CachedClass):
         low, high = sorted(relative_angle(geyser) for geyser in geysers)
         return not any(low < relative_angle(mineral) < high for mineral in minerals)
 
-    @cached_property
+    @custom_cache_once_per_frame
     def min_defenders(self) -> int:
         return (
             self.MIN_DEFENDERS
@@ -243,6 +246,14 @@ class Expansion(CachedClass):
             )
         )
     
+    @custom_cache_once_per_frame
+    def is_calm(self) -> bool:
+        """
+        No enemy danger above MAX_CALM_DANGER around the base, on the danger map.
+        Stricter than is_safe, which counts a high HP PF as safe even while it's attacked.
+        """
+        return self.bot.map.influence_maps.max_danger_around(self.position, self.CALM_RADIUS) <= self.MAX_CALM_DANGER
+
     @custom_cache_once_per_frame
     def no_enemy_around(self) -> bool:
         local_enemy_units: Units = self.bot.enemy_units.closer_than(8, self.mineral_line).filter(

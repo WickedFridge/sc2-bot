@@ -185,13 +185,13 @@ class StrategyHandler:
             if (techno_cheese_situation):
                 return techno_cheese_situation
 
-        # enemy has more than twice our army supply
+        # enemy has more than twice our army supply (1.5 times once the build order is over)
         fighting_units: Units = self.bot.units.filter(lambda unit: unit.type_id not in worker_types)
         army: Army = Army(fighting_units, self.bot)
         enemy_supply: int = self.bot.scouting.known_enemy_army.fighting_supply
-        OVER_POWERED_RATIO: float = 2
+        OVER_POWERED_RATIO: float = 1.5 if self.bot.build_order.build.is_completed else 2
         BASIC_THRESHOLD: int = 6
-        
+
         if (
             enemy_supply > BASIC_THRESHOLD
             and enemy_supply >= OVER_POWERED_RATIO * army.supply + 1
