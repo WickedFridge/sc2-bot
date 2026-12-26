@@ -510,23 +510,29 @@ class MicroUnit(CachedClass):
                 unit.move(self.attacking_spot(unit, target, cover, kite_back))
             return
 
-        # the enemy walked into an anchor's range: kite back to make it overcommit
-        engaged_anchor: Optional[Anchor] = (
-            self.bot.anchors.engaged_anchor(unit, target, self.ANCHOR_SEARCH_DISTANCE)
-            if covered is not None
-            else None
-        )
-        if (engaged_anchor is not None):
-            # safest_spot_away moves away from the given point: give it one on the enemy side
-            enemy_side: Point2 = unit.position + engaged_anchor.threat_direction
-            unit.move(self.pick_covered_spot(
-                unit,
-                covered,
-                lambda tile_filter: self.bot.map.influence_maps.safest_spot_away(unit, enemy_side, tile_filter=tile_filter),
-            ))
+        if (self.kite_from_engaged_anchor(unit, target, covered)):
             return
 
         unit.move(self.attacking_spot(unit, target, cover, kite_back))
+
+    def kite_from_engaged_anchor(self, unit: Unit, target: Unit, covered: Optional[Callable[[Point2], bool]]) -> bool:
+        """
+        The enemy walked into an anchor's range: kite back to make it overcommit.
+        False if no anchor is engaged, or if the unit isn't held in the anchors' zone (covered is None).
+        """
+        if (covered is None):
+            return False
+        engaged_anchor: Optional[Anchor] = self.bot.anchors.engaged_anchor(unit, target, self.ANCHOR_SEARCH_DISTANCE)
+        if (engaged_anchor is None):
+            return False
+        # safest_spot_away moves away from the given point: give it one on the enemy side
+        enemy_side: Point2 = unit.position + engaged_anchor.threat_direction
+        unit.move(self.pick_covered_spot(
+            unit,
+            covered,
+            lambda tile_filter: self.bot.map.influence_maps.safest_spot_away(unit, enemy_side, tile_filter=tile_filter),
+        ))
+        return True
 
     def handle_engagement(
         self,

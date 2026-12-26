@@ -31,7 +31,7 @@ from sc2.unit import Unit
 from sc2.units import Units
 from .utils.unit_tags import zerg_townhalls, creep
 
-VERSION: str = "16.4.2"
+VERSION: str = "16.5.0"
 
 class WickedBot(Superbot):
     NAME: str = "WickedBot"
@@ -172,6 +172,7 @@ class WickedBot(Superbot):
         # self.debug.buffs()
         # self.debug.upgrades()
         # self.debug.target_scores(self.combat.execute.micro)
+        self.debug.engagement_modes(self.combat.execute.micro)
         # self.debug.wall()
         # self.debug.height()
         # self.debug.building()

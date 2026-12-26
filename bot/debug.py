@@ -1,9 +1,10 @@
 import math
-from typing import List, Optional, Set, TYPE_CHECKING
+from typing import Dict, List, Optional, Set, TYPE_CHECKING
 
 import numpy as np
 from bot.analytics.match_record import TRIGGER_DEBUG
 from bot.army_composition.composition import Composition
+from bot.combat.engagement import EngagementDecision
 from bot.combat.target_scoring import compute_shot
 from bot.macro.bunker_mining import BunkerLock, BunkerMining, MiningStatus
 from bot.macro.expansion_manager import Expansions
@@ -276,6 +277,37 @@ class Debug:
             best_target: Unit = handler.pick_best_target(enemies, unit)
             self.draw_line_world(unit.position, best_target.position, RED)
             self.draw_box_on_world(best_target.position, 0.5, RED)
+
+    def engagement_modes(self, micro: 'Micro'):
+        """
+        On every bio unit, a letter for its engagement mode (see bot/combat/engagement.py):
+        K kite back, E even, P pickup, H hopeless, C chase, - no enemy to trade with, . not fighting.
+        Selected units also get a red line towards what they shoot, a yellow one towards the enemy they position around.
+        """
+        # decisions older than this aren't from the current fight
+        MAX_AGE: int = 8
+        letters: dict = {
+            'OUTRANGE': ('K', GREEN),
+            'EVEN': ('E', YELLOW),
+            'PICKUP': ('P', ORANGE),
+            'HOPELESS': ('H', RED),
+            'CHASE': ('C', PURPLE),
+            'NO_TRADE': ('-', WHITE),
+        }
+        selected_tags: Set[int] = self.bot.units.selected.tags
+        for unit in self.bot.units:
+            handler: Optional['MicroUnit'] = micro.handlers.get(unit.type_id)
+            decisions: Optional[Dict[int, EngagementDecision]] = getattr(handler, 'engagement_decisions', None)
+            if (decisions is None):
+                continue
+            decision: Optional[EngagementDecision] = decisions.get(unit.tag)
+            if (decision is None or self.bot.state.game_loop - decision.game_loop > MAX_AGE):
+                self.draw_text_on_world(unit.position, '.', WHITE, font_size=12)
+                continue
+            letter, color = letters.get(decision.label, ('?', WHITE))
+            self.draw_text_on_world(unit.position, letter, color, font_size=14)
+            if (unit.tag in selected_tags and decision.reference is not None):
+                self.draw_line_world(unit.position, decision.reference, RED if decision.attacking else YELLOW)
 
     def height(self):
         selected_units: Units = self.bot.units.selected + self.bot.structures.selected + self.bot.enemy_units.selected

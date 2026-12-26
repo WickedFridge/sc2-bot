@@ -251,8 +251,12 @@ class InfluenceMapManager:
         target: Unit,
         risk: float = 0.7,
         tile_filter: Optional[Callable[[Point2], bool]] = None,
+        prefer_direction: Optional[Point2] = None,
     ) -> Optional[Point2]:
-        """None only if tile_filter rejected every tile"""
+        """
+        None only if tile_filter rejected every tile.
+        prefer_direction: the side of the target to stand on (default: the unit's side)
+        """
         MIN_DISTANCE: float = 1.5
         target_air: bool = target.is_flying
         distance: float = unit.radius + target.radius
@@ -281,7 +285,7 @@ class InfluenceMapManager:
             distance,
             target_air,
             score_fn=lambda value, towards, extend: (-value + extend / 2 + towards * weight_t + range_bias * weight_r),
-            prefer_direction=unit.position,
+            prefer_direction=prefer_direction if prefer_direction is not None else unit.position,
             tile_filter=tile_filter,
             seconds_per_tile=self.seconds_per_tile(unit),
             # tiles are searched around the target, but the unit walks from its own position

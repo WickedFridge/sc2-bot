@@ -221,12 +221,13 @@ class ArmyCompositionManager(CachedClass):
         if (self.bot.already_pending(UpgradeId.STIMPACK) == 0 and not is_precarious):
             return 0
 
-        if (self.wicked.scouting.known_enemy_army.supply < 10):
+        army_without_immortals: Army = Army(self.wicked.scouting.known_enemy_army.units.filter(lambda unit: unit.type_id != UnitTypeId.IMMORTAL), self.wicked)
+        if (army_without_immortals.supply < 10):
             # default is 0 if we can't make medivacs yet and we're not in a precarious situation
             if (UnitTypeId.MEDIVAC not in self.available_units and not is_precarious):
                 return 0
             return default_ratio
-        return min(max_marauder_ratio, max(default_ratio, self.wicked.scouting.known_enemy_army.armored_ground_ratio))
+        return min(max_marauder_ratio, max(default_ratio, army_without_immortals.armored_ground_ratio))
     
     def default_amount(self, unit_type: UnitTypeId) -> int | bool:
         match unit_type:

@@ -10,6 +10,7 @@ from sc2.units import Units
 
 
 class MicroMarine(MicroBioUnit):
+    WEAPON_READY_THRESHOLD: float = 4
 
     @override
     async def retreat(self, marine: Unit, local_units: Units):

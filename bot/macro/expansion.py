@@ -135,7 +135,9 @@ class Expansion(CachedClass):
     
     @custom_cache_once_per_frame
     def is_populated(self) -> bool:
-        return self.bot.structures.closest_distance_to(self.position) <= 5
+        return self.bot.structures.filter(
+            lambda structure: structure.type_id != UnitTypeId.AUTOTURRET
+        ).closest_distance_to(self.position) <= 5
     
     @custom_cache_once_per_frame
     def is_enemy(self) -> bool:
